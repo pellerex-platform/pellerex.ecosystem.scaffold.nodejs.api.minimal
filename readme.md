@@ -15,7 +15,7 @@ and `<secret-provider-class-enabled>` are substituted by the platform
 
 | Area | Choice | Decision |
 |---|---|---|
-| HTTP adapter | **Fastify** (`@nestjs/platform-fastify`) | NODE-D20 |
+| HTTP adapter | **Fastify** (`@nestjs/platform-fastify`), held at 11.2.11 in `package-lock.json`: 11.2.12 brings `path-to-regexp` 9, which ships only as an ES module, and Jest 29 cannot load it, so the unit tests fail. Move it once the tests can load ES modules | NODE-D20 |
 | Port | The `<port-number>` token everywhere, provisioned platform-wide | NODE-D5 |
 | Health | `/health/{startup,live,ready}` (root, no `/api`), answering `Healthy` (200) or `Unhealthy` (503) from the health test `HealthTester` runs once a minute; one log line per test, no request line for these addresses. A new app has nothing to test: provide its checks as `HEALTH_CHECKS` in `health.module.ts`. The chart's Kubernetes checks take a pod out of traffic after two failed checks and restart it after five | NODE-D12 |
 | Config | `@nestjs/config` + `config.{env}.json`, validate-at-boot / fail-fast | NODE-D22 |
