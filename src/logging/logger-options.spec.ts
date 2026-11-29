@@ -68,6 +68,7 @@ describe('the request logger', () => {
     sent?: string,
     idAlreadyOnTheRequest?: string,
     path = '/v1/hello?page=2',
+    otherHeaders: Record<string, string> = {},
   ): Promise<{
     onReply: string | undefined;
     written: string[];
@@ -107,7 +108,10 @@ describe('the request logger', () => {
           port,
           path,
           agent: false,
-          headers: sent === undefined ? {} : { [HEADER]: sent },
+          headers:
+            sent === undefined
+              ? otherHeaders
+              : { ...otherHeaders, [HEADER]: sent },
         },
         (response) => {
           response.resume();
@@ -199,6 +203,43 @@ describe('the request logger', () => {
     expect(completionLine(lines)).toMatchObject({
       RequestPath: '/health/readyz',
     });
+  });
+
+  // The caller's token rides in Authorization, a session in Cookie, and a query
+  // string may carry either, so none of them may reach a log line.
+  it('writes no token, cookie or query string when a call sends all three', async () => {
+    const { written } = await serve(
+      'Order-42',
+      undefined,
+      '/v1/hello?access_token=query-secret',
+      {
+        authorization: 'Bearer token-secret',
+        cookie: 'session=cookie-secret',
+      },
+    );
+
+    expect(written.length).toBeGreaterThanOrEqual(2);
+
+    for (const line of written) {
+      expect(line).not.toContain('token-secret');
+      expect(line).not.toContain('cookie-secret');
+      expect(line).not.toContain('query-secret');
+      expect(line).not.toContain('"headers"');
+    }
+  });
+
+  it('logs the request as its method and path and the reply as its status when the request ends', async () => {
+    const { lines } = await serve('Order-42');
+
+    expect(lineOfTheHandler(lines).req).toEqual({
+      method: 'GET',
+      url: '/v1/hello',
+    });
+    expect(completionLine(lines).req).toEqual({
+      method: 'GET',
+      url: '/v1/hello',
+    });
+    expect(completionLine(lines).res).toEqual({ statusCode: 200 });
   });
 
   it('binds nothing but the id before the request has ended', async () => {

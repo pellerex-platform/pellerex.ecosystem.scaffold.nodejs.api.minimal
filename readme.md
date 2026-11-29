@@ -54,21 +54,40 @@ UUID. The id is always echoed on the response, and every record written while th
 carries it as `CorrelationId`. Settings precedence: env var > `config.{env}.json` > default: `LOG_LEVEL`,
 `LOG_FILE_ENABLED`, `LOG_FILE_DIRECTORY`, `LOG_RETENTION_DAYS` map to the `logging` block.
 
+No log holds a request header (the caller's token travels in `Authorization`), a cookie or a query
+string: a record names the request by its method and its path without the query, and the reply by its
+status code only. The exception filter logs and answers with the path without the query too.
+
+## Replies
+
+- **No caching.** Every reply carries `Cache-Control: no-store`: health replies, a 404 for an unknown
+  address, error replies and the answer to a browser origin check included (`src/common/no-store-and-website-list.ts`).
+- **Websites that may call the app from a browser.** `cors.allowedOrigins` in each `config.{env}.json`
+  lists them, one list per environment. It is empty in production, staging and QA, and while it is
+  empty the app adds no CORS handling at all, so it sends no origin headers.
+  `config.development.json` lists the local React dev server (`http://localhost:5173`). To let a
+  website call the app, add it to the file of each environment it needs, written as a browser names it
+  (`https://www.example.com`: http or https, the host and an optional port, no path, no trailing slash),
+  and merge the change: the next build ships the files in the image, and `APP_ENV` picks each
+  environment's file. A listed website may use any method and any header, but never credentials
+  (Pellerex tokens travel in the `Authorization` header, never in cookies). A website written any other
+  way stops the app at boot with a message naming the setting.
+
 ## Layout
 
 ```
 src/
-  main.ts                     Fastify bootstrap, Helmet, ValidationPipe, exception filter, shutdown hooks
+  main.ts                     Fastify bootstrap, no-store and the website list, Helmet, ValidationPipe, exception filter, shutdown hooks
   app.module.ts               ConfigModule (validate-at-boot) + LoggerModule (pino) + Health + Hello
   config/                     config.{env}.json loader + CSI key-per-file secret reader + Joi schema
   logging/                    pino sink fan-out: rotating file streams + logger options
   telemetry/instrument.ts     Azure Monitor OpenTelemetry init + pino→OTel logs bridge (imported first)
-  common/filters/             global exception filter
+  common/                     no-store on every reply and the website list + global exception filter
   health/                     health test (once a minute) + controller for /health/{startup,live,ready}
   hello/                      sample endpoint + class-validator DTO + /v1/secret-status
 infrastructure/
   Dockerfile is at repo root
-  Helm/                       Deployment + Service(ClusterIP 80→<port-number>) + Ingress + serviceaccount, per-env values
+  Helm/                       Deployment + Service(ClusterIP 80→<port-number>) + serviceaccount, per-env values; no public address: the app is reached only through the Pellerex gateway, inside the cluster
   secret-provider-class-{env}.yaml   CSI file mount, *-api-vault, no secretObjects
   azure-containers-pipelines.yml     npm ci → nest build → unit tests (Dockerfile stage) → npm audit → docker build/push
 ```

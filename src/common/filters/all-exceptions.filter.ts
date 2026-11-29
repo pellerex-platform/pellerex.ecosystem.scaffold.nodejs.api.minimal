@@ -21,6 +21,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const reply = ctx.getResponse<FastifyReply>();
     const request = ctx.getRequest<{ url?: string }>();
 
+    // The path without its query: a query string may carry a token or other
+    // values the caller sent, and none of it goes into the log or the reply.
+    const path = request?.url?.split('?')[0];
+
     const status =
       exception instanceof HttpException
         ? exception.getStatus()
@@ -33,7 +37,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
-        `${request?.url ?? ''} -> ${status}`,
+        `${path ?? ''} -> ${status}`,
         exception instanceof Error ? exception.stack : String(exception),
       );
     }
@@ -43,7 +47,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     reply.status(status).send({
       statusCode: status,
       timestamp: new Date().toISOString(),
-      path: request?.url ?? null,
+      path: path ?? null,
       message,
       ...(isProduction || !(exception instanceof Error)
         ? {}

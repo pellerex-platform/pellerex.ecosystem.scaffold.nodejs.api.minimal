@@ -1,4 +1,5 @@
 import {
+  allowedOriginsSchema,
   isUnsubstitutedToken,
   loadConfigFile,
   loadSecretsFromMount,
@@ -23,6 +24,12 @@ export interface AppConfig {
   dbConnectionString: string;
   /** Names (never values) of the secrets read from the mount, reported by /v1/secret-status. */
   secretsLoaded: string[];
+  /**
+   * The websites a browser may call the app from (`cors.allowedOrigins` in
+   * `config.{env}.json`), empty unless the settings list some. While it is empty
+   * the app adds no CORS handling at all, so it sends no origin headers (main.ts).
+   */
+  corsAllowedOrigins: string[];
 }
 
 /**
@@ -42,6 +49,17 @@ export default (): AppConfig => {
     '';
 
   const keyVaultName = file?.azure?.keyVault?.name || '';
+
+  // Fail fast (NODE-D22): a website written so that a browser could never match it
+  // stops the app at boot, in every environment.
+  const { value: corsAllowedOrigins, error: corsAllowedOriginsError } =
+    allowedOriginsSchema.validate(file?.cors?.allowedOrigins);
+
+  if (corsAllowedOriginsError) {
+    throw new Error(
+      `[config] cors.allowedOrigins in config.${appEnv}.json: ${corsAllowedOriginsError.message}`,
+    );
+  }
 
   const config: AppConfig = {
     APP_ENV: appEnv,
@@ -65,6 +83,7 @@ export default (): AppConfig => {
     dbConnectionString:
       secrets.DbConnectionString || process.env.DbConnectionString || '',
     secretsLoaded: Object.keys(secrets),
+    corsAllowedOrigins: corsAllowedOrigins as string[],
   };
 
   // Fail fast (NODE-D22): a half-tokenised config in a deployed environment means

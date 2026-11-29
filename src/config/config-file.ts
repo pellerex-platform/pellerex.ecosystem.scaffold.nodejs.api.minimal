@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as Joi from 'joi';
 import * as path from 'path';
 
 /**
@@ -80,6 +81,31 @@ export function loadSecretsFromMount(): Record<string, string> {
 
   return secrets;
 }
+
+/** What the app says when it refuses a website in the list below. */
+const REFUSED_WEBSITE_MESSAGE =
+  '{{#label}} must be a website such as https://www.example.com, with no path and no trailing slash';
+
+/**
+ * The websites a browser may call the app from: `cors.allowedOrigins` in
+ * `config.{env}.json`, checked at boot (configuration.ts) the way validation.ts
+ * checks the environment. Each is a website as a browser names it in its Origin
+ * header (http or https, the host and an optional port, with no path and no
+ * trailing slash), so a website written any other way stops the app from
+ * starting instead of never matching. Empty when the settings name none. It sits
+ * here, not in validation.ts, because validation.ts holds the port token until
+ * an app is made, so a test of the template could not load it.
+ */
+export const allowedOriginsSchema = Joi.array()
+  .items(
+    Joi.string()
+      .pattern(/^https?:\/\/[^/?#\s]+$/)
+      .messages({
+        'string.empty': REFUSED_WEBSITE_MESSAGE,
+        'string.pattern.base': REFUSED_WEBSITE_MESSAGE,
+      }),
+  )
+  .default([]);
 
 /** True if the value still contains an unsubstituted scaffold token, e.g. `<staging-keyvault-name>`. */
 export function isUnsubstitutedToken(value: unknown): boolean {
