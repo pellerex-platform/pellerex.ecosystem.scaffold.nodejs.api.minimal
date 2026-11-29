@@ -17,5 +17,8 @@
     "file_enabled": true,
     "file_directory": "/var/log/app",
     "retention_days": 31
+  },
+  "cors": {
+    "allowedOrigins": []
   }
 }

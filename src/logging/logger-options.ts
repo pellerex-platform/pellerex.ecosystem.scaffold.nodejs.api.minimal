@@ -127,6 +127,20 @@ export function buildLoggerOptions(settings: LoggerSettings): Params {
           ignore: (req: IncomingMessage & { originalUrl?: string }) =>
             HEALTH_PATHS.has((req.originalUrl ?? req.url ?? '').split('?')[0]),
         },
+        // What a record says about the request and its reply: the method and the
+        // path without its query, and the status code. pino-http's own record
+        // holds every header (the caller's token in Authorization, the cookies)
+        // and the query string, and rides on every line written while the request
+        // is served, so it is replaced: no log may hold any of them.
+        serializers: {
+          req: (req: { method?: string; url?: string }) => ({
+            method: req.method,
+            url: (req.url ?? '').split('?')[0],
+          }),
+          res: (res: { statusCode?: number }) => ({
+            statusCode: res.statusCode,
+          }),
+        },
         // The flat attribute names below are a CONTRACT with the Pellerex
         // portal's Logs tab: its KQL reads customDimensions.RequestMethod /
         // RequestPath / StatusCode / Elapsed / CorrelationId / Environment /

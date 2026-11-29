@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { loadSecretsFromMount } from './config-file';
+import { allowedOriginsSchema, loadSecretsFromMount } from './config-file';
 
 /**
  * Proves the scaffold reads Key Vault secrets key-per-file from the CSI tmpfs
@@ -39,5 +39,48 @@ describe('loadSecretsFromMount (CSI tmpfs file mount, NODE-D6)', () => {
   it('returns nothing when the mount path is absent', () => {
     process.env.SECRETS_MOUNT_PATH = path.join(mountDir, 'does-not-exist');
     expect(loadSecretsFromMount()).toEqual({});
+  });
+});
+
+// A browser names a website in its Origin header as http or https, the host and
+// an optional port, so a website written any other way could never match one.
+describe('the website list in the settings (cors.allowedOrigins)', () => {
+  it('is empty when the settings name no website', () => {
+    expect(allowedOriginsSchema.validate(undefined)).toEqual({ value: [] });
+  });
+
+  it.each([
+    [[]],
+    [['https://app.example.com']],
+    [['http://localhost:5173', 'https://app.example.com:8443']],
+  ])(
+    'takes the websites as written when each is written as a browser names it: %j',
+    (websites) => {
+      expect(allowedOriginsSchema.validate(websites)).toEqual({
+        value: websites,
+      });
+    },
+  );
+
+  it.each([
+    'https://app.example.com/',
+    'https://app.example.com/path',
+    'https://app.example.com?page=2',
+    'app.example.com',
+    'ftp://app.example.com',
+    '*',
+    '',
+  ])('refuses a website a browser could never send: %j', (website) => {
+    const { error } = allowedOriginsSchema.validate([website]);
+
+    expect(error?.message).toContain(
+      'must be a website such as https://www.example.com',
+    );
+  });
+
+  it('refuses a list that is not a list of websites', () => {
+    expect(
+      allowedOriginsSchema.validate('https://app.example.com').error,
+    ).toBeDefined();
   });
 });

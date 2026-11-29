@@ -2,6 +2,7 @@
 import './telemetry/instrument';
 
 import { Logger, ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import {
   FastifyAdapter,
@@ -11,6 +12,7 @@ import helmet from '@fastify/helmet';
 import { Logger as PinoLogger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { applyNoStoreAndWebsiteList } from './common/no-store-and-website-list';
 import {
   CORRELATION_ID_HEADER,
   takeOrMakeCorrelationId,
@@ -55,6 +57,13 @@ async function bootstrap(): Promise<void> {
       void reply.header('X-Correlation-Id', req.id);
       done();
     });
+
+  // Cache-Control: no-store on every reply, and browser access only for the
+  // websites in config.{env}.json cors.allowedOrigins (none while it is empty).
+  applyNoStoreAndWebsiteList(
+    app,
+    app.get(ConfigService).get<string[]>('corsAllowedOrigins', []),
+  );
 
   // NODE-D22 — Helmet security headers (Fastify plugin).
   await app.register(helmet);
