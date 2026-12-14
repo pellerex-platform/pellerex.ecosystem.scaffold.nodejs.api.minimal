@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { hostname } from 'os';
 import * as pino from 'pino';
 import type { Params } from 'nestjs-pino';
+import { HEALTH_PATHS } from '../health/health-paths';
 import { DailyRotatingFileStream } from './daily-rotating-file-stream';
 
 const MACHINE_NAME = hostname();
@@ -17,17 +18,6 @@ export const CORRELATION_ID_HEADER = 'x-correlation-id';
  * of at most 128 ASCII letters, digits, hyphens, underscores and dots is.
  */
 const ACCEPTABLE_CORRELATION_ID = /^[A-Za-z0-9._-]{1,128}$/;
-
-/**
- * The health addresses (`HealthController`). Kubernetes calls them once a minute
- * and the health test writes its own line, so a request line for them would only
- * repeat it.
- */
-const HEALTH_PATHS = new Set([
-  '/health/startup',
-  '/health/live',
-  '/health/ready',
-]);
 
 /**
  * The correlation id of a request: the one its caller sent in the
