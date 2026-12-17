@@ -111,3 +111,43 @@ export const allowedOriginsSchema = Joi.array()
 export function isUnsubstitutedToken(value: unknown): boolean {
   return typeof value === 'string' && /<[a-z0-9-]+>/i.test(value);
 }
+
+/**
+ * True if the whole value is the placeholder EngineeringOps writes in place of a resource
+ * the app was made without, e.g. `<production-keyvault-placeholder>` for an app with no
+ * vault (`ValueOrPlaceholder` in its GitHubRepoService and AzureDevOpsRepoService). Such an
+ * app starts without that resource, as the Python template's app does.
+ */
+function isProvisioningPlaceholder(value: unknown): boolean {
+  return typeof value === 'string' && /^<[a-z0-9-]+-placeholder>$/i.test(value);
+}
+
+/**
+ * Refuses to start (NODE-D22) when a tokenised setting still holds a scaffold token that
+ * provisioning never filled, so the app never serves traffic half-tokenised. A placeholder
+ * (isProvisioningPlaceholder) passes with one log line: the app was made without that
+ * resource and starts without it. Each setting is its name and its value.
+ */
+export function refuseUnfilledTokens(settings: Array<[string, string]>): void {
+  for (const [name, value] of settings) {
+    if (isProvisioningPlaceholder(value)) {
+      // eslint-disable-next-line no-console
+      console.log(
+        `[config] ${name} is ${value}: the app was made without it, so it starts without it.`,
+      );
+    }
+  }
+
+  const unfilled = settings
+    .filter(
+      ([, value]) =>
+        isUnsubstitutedToken(value) && !isProvisioningPlaceholder(value),
+    )
+    .map(([name]) => name);
+
+  if (unfilled.length > 0) {
+    throw new Error(
+      `[config] unsubstituted scaffold token(s) at boot: ${unfilled.join(', ')}; provisioning tokenisation incomplete.`,
+    );
+  }
+}
