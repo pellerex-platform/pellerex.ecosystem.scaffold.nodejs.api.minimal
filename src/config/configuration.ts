@@ -1,8 +1,8 @@
 import {
   allowedOriginsSchema,
-  isUnsubstitutedToken,
   loadConfigFile,
   loadSecretsFromMount,
+  refuseUnfilledTokens,
   resolveAppEnv,
 } from './config-file';
 
@@ -89,18 +89,10 @@ export default (): AppConfig => {
   // Fail fast (NODE-D22): a half-tokenised config in a deployed environment means
   // provisioning did not substitute a required token — never serve traffic like that.
   if (containerMode) {
-    const offenders = [
+    refuseUnfilledTokens([
       ['keyVaultName', config.keyVaultName],
       ['appInsightsConnectionString', config.appInsightsConnectionString],
-    ].filter(([, value]) => isUnsubstitutedToken(value));
-
-    if (offenders.length > 0) {
-      throw new Error(
-        `[config] unsubstituted scaffold token(s) at boot: ${offenders
-          .map(([name]) => name)
-          .join(', ')} — provisioning tokenisation incomplete.`,
-      );
-    }
+    ]);
   }
 
   return config;

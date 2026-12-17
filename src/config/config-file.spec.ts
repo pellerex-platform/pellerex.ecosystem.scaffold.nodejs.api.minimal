@@ -1,7 +1,11 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { allowedOriginsSchema, loadSecretsFromMount } from './config-file';
+import {
+  allowedOriginsSchema,
+  loadSecretsFromMount,
+  refuseUnfilledTokens,
+} from './config-file';
 
 /**
  * Proves the scaffold reads Key Vault secrets key-per-file from the CSI tmpfs
@@ -82,5 +86,84 @@ describe('the website list in the settings (cors.allowedOrigins)', () => {
     expect(
       allowedOriginsSchema.validate('https://app.example.com').error,
     ).toBeDefined();
+  });
+});
+
+// What EngineeringOps writes when it makes an app (ValueOrPlaceholder in its repo
+// services): the resource's real name, or a placeholder for a resource the app was
+// made without. A raw scaffold token means provisioning never filled the setting; the
+// one here is a token no provisioning step fills, since EngineeringOps fills every real
+// token in every file of a new app, this one included.
+const VAULT_NAME = 'usr-k2j8f6d1q9w3e7r5-production';
+const CONNECTION_STRING =
+  'InstrumentationKey=00000000-0000-0000-0000-000000000000';
+const NO_VAULT = '<production-keyvault-placeholder>';
+const NO_MONITORING = '<production-connection-string-placeholder>';
+const UNFILLED_TOKEN = '<a-token-provisioning-left-unfilled>';
+
+describe('the boot check of the tokenised settings (refuseUnfilledTokens, NODE-D22)', () => {
+  let logged: jest.SpyInstance;
+
+  beforeEach(() => {
+    logged = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    logged.mockRestore();
+  });
+
+  it('starts quietly when the vault name and the monitoring connection are both filled', () => {
+    expect(() =>
+      refuseUnfilledTokens([
+        ['keyVaultName', VAULT_NAME],
+        ['appInsightsConnectionString', CONNECTION_STRING],
+      ]),
+    ).not.toThrow();
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it('starts and says so when the app was made without a vault', () => {
+    expect(() =>
+      refuseUnfilledTokens([
+        ['keyVaultName', NO_VAULT],
+        ['appInsightsConnectionString', CONNECTION_STRING],
+      ]),
+    ).not.toThrow();
+    expect(logged).toHaveBeenCalledWith(
+      `[config] keyVaultName is ${NO_VAULT}: the app was made without it, so it starts without it.`,
+    );
+  });
+
+  it('starts and says so when the app was made without monitoring', () => {
+    expect(() =>
+      refuseUnfilledTokens([
+        ['keyVaultName', VAULT_NAME],
+        ['appInsightsConnectionString', NO_MONITORING],
+      ]),
+    ).not.toThrow();
+    expect(logged).toHaveBeenCalledWith(
+      `[config] appInsightsConnectionString is ${NO_MONITORING}: the app was made without it, so it starts without it.`,
+    );
+  });
+
+  it('refuses to start when provisioning left a scaffold token unfilled, naming only that setting', () => {
+    expect(() =>
+      refuseUnfilledTokens([
+        ['keyVaultName', UNFILLED_TOKEN],
+        ['appInsightsConnectionString', NO_MONITORING],
+      ]),
+    ).toThrow(
+      '[config] unsubstituted scaffold token(s) at boot: keyVaultName; provisioning tokenisation incomplete.',
+    );
+  });
+
+  it('refuses to start when a placeholder sits inside a longer value, which is only half filled', () => {
+    expect(() =>
+      refuseUnfilledTokens([
+        ['appInsightsConnectionString', `InstrumentationKey=${NO_MONITORING}`],
+      ]),
+    ).toThrow(
+      'unsubstituted scaffold token(s) at boot: appInsightsConnectionString;',
+    );
   });
 });
