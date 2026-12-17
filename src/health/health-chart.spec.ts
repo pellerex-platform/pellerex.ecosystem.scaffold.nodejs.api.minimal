@@ -1,10 +1,8 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-const CHART = join(
-  __dirname,
-  '../../infrastructure/Helm/templates/deployment.yaml',
-);
+const HELM = join(__dirname, '../../infrastructure/Helm');
+const CHART = join(HELM, 'templates/deployment.yaml');
 
 /**
  * Every "key: value" line under one Kubernetes check of the chart, with the
@@ -27,6 +25,27 @@ function probeSettings(chart: string[], probe: string): Record<string, string> {
     }
   }
   return settings;
+}
+
+/** The settings under autoscaling in a values file. */
+function autoscalingSettings(values: string[]): Record<string, string> {
+  const start = values.indexOf('autoscaling:');
+  expect(start).toBeGreaterThanOrEqual(0);
+  const settings: Record<string, string> = {};
+  for (const line of values.slice(start + 1)) {
+    if (!line.startsWith('  ')) {
+      break;
+    }
+    const [key, ...rest] = line.trim().split(':');
+    settings[key] = rest.join(':').trim();
+  }
+  return settings;
+}
+
+function readValuesFile(environment: string): string[] {
+  return readFileSync(join(HELM, `values.${environment}.yaml`), 'utf8').split(
+    '\n',
+  );
 }
 
 // The chart's Kubernetes checks act on the health test, which runs once a
@@ -62,5 +81,34 @@ describe('the chart', () => {
       timeoutSeconds: '5',
       failureThreshold: '5',
     });
+  });
+
+  it.each([
+    ['production', '2'],
+    ['staging', '2'],
+    ['qualityassurance', '1'],
+  ])(
+    'keeps the autoscaler off in %s, never below the copies the app runs',
+    (environment, copies) => {
+      const values = readValuesFile(environment);
+
+      expect(values).toContain(`replicaCount: ${copies}`);
+      expect(autoscalingSettings(values)).toEqual({
+        enabled: 'false',
+        minReplicas: copies,
+        maxReplicas: '4',
+        targetCPUAverageValue: '150m',
+      });
+    },
+  );
+
+  it('has an autoscaler that acts on every setting the values files give it', () => {
+    const autoscaler = readFileSync(join(HELM, 'templates/hpa.yaml'), 'utf8');
+
+    for (const setting of Object.keys(
+      autoscalingSettings(readValuesFile('production')),
+    )) {
+      expect(autoscaler).toContain(`.Values.autoscaling.${setting} }}`);
+    }
   });
 });
