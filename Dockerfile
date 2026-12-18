@@ -4,14 +4,21 @@
 FROM --platform=$TARGETARCH node:22-alpine AS base
 WORKDIR /app
 
+# --- The stages that only build run on the build machine's own chip ($BUILDPLATFORM), never under
+# emulation: the compiled JavaScript in dist is the same on either chip. The production packages are
+# installed from base, once on the chip of each half the image carries, so a package that brings
+# native code gets the build for that chip. ---
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build-base
+WORKDIR /app
+
 # --- Full dependencies (incl. devDeps) for the build ---
-FROM base AS deps
+FROM build-base AS deps
 RUN apk add --no-cache libc6-compat
 COPY package.json package-lock.json ./
 RUN npm ci
 
 # --- Compile TypeScript -> dist (nest build) ---
-FROM base AS builder
+FROM build-base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
