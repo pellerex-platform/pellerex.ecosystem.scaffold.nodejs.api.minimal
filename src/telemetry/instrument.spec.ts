@@ -1,4 +1,6 @@
-import type { IncomingMessage } from 'http';
+import { readdirSync, readFileSync } from 'fs';
+import type { IncomingMessage, RequestOptions } from 'http';
+import { dirname, join } from 'path';
 import { useAzureMonitor } from '@azure/monitor-opentelemetry';
 
 // The set-up runs as its file loads and would start sending to Application
@@ -21,7 +23,10 @@ const CONNECTION_STRING =
  * Application Insights keeps the span of every incoming call as a request
  * record. Kubernetes calls the health addresses once a minute and the health
  * test writes its own line, so the set-up tells the HTTP instrumentation to give
- * those calls no span, and every other call is recorded as before.
+ * those calls no span, and every other call is recorded as before. The Azure
+ * Monitor library's own call for its settings is not one of the app's outgoing
+ * calls, so it gets no span either. Every trace is kept: the library's default
+ * keeps at most 5 a second.
  */
 describe('the telemetry set-up', () => {
   const connectionStringOfTheMachine =
@@ -30,8 +35,11 @@ describe('the telemetry set-up', () => {
     instrumentationOptions: {
       http: {
         ignoreIncomingRequestHook: (request: IncomingMessage) => boolean;
+        ignoreOutgoingRequestHook: (request: RequestOptions) => boolean;
       };
     };
+    tracesPerSecond?: number;
+    samplingRatio?: number;
   };
 
   beforeAll(async () => {
@@ -83,6 +91,76 @@ describe('the telemetry set-up', () => {
     expect(leavesOut(undefined)).toBe(false);
   });
 
+  /** Whether the set-up leaves an outgoing call with these options without a record. */
+  const leavesOutOutgoing = (request: RequestOptions): boolean =>
+    options.instrumentationOptions.http.ignoreOutgoingRequestHook(request);
+
+  it.each([
+    {
+      hostname: 'settings.sdk.monitor.azure.com',
+      path: '/AzMonSDKDynamicConfigurationChanges?namespaces=nodejs',
+    },
+    {
+      hostname: 'settings.sdk.monitor.azure.com',
+      path: '/AzMonSDKDynamicConfiguration?namespaces=nodejs',
+    },
+    { host: 'settings.sdk.monitor.azure.com', path: '/' },
+  ])(
+    'leaves the settings call of the monitor library out of the outgoing call records: %o',
+    (request) => {
+      expect(leavesOutOutgoing(request)).toBe(true);
+    },
+  );
+
+  it.each([
+    'api.example.com',
+    'sdk.monitor.azure.com',
+    'settings.sdk.monitor.azure.com.example.com',
+    'localhost',
+  ])(
+    'keeps the outgoing call record of a call to any other address: %s',
+    (hostname) => {
+      expect(leavesOutOutgoing({ hostname, path: '/orders?page=2' })).toBe(
+        false,
+      );
+    },
+  );
+
+  /**
+   * The scripts of the exporter the monitor library sends with, as installed.
+   * The settings address is not part of what the exporter exports, so the
+   * set-up writes it out, and this reads the installed copy to see that the
+   * library still uses it.
+   */
+  function scriptsOfTheInstalledExporter(): string[] {
+    const library = dirname(require.resolve('@azure/monitor-opentelemetry'));
+    const exporter = dirname(
+      require.resolve('@azure/monitor-opentelemetry-exporter', {
+        paths: [library],
+      }),
+    );
+    return readdirSync(exporter, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.js'))
+      .map((file) => readFileSync(join(exporter, file), 'utf8'));
+  }
+
+  it('leaves out the settings address the installed monitor library really uses', () => {
+    expect(
+      scriptsOfTheInstalledExporter().some((script) =>
+        script.includes('"https://settings.sdk.monitor.azure.com"'),
+      ),
+    ).toBe(true);
+  });
+
+  it('keeps the outgoing call record of a call that names no address', () => {
+    expect(leavesOutOutgoing({ path: '/' })).toBe(false);
+  });
+
+  it('keeps every trace, with no limit a second and no share left out', () => {
+    expect(options.tracesPerSecond).toBe(0);
+    expect(options.samplingRatio).toBeUndefined();
+  });
+
   it('sets up Azure Monitor once, with the connection string and with HTTP calls still recorded', () => {
     expect(useAzureMonitor).toHaveBeenCalledTimes(1);
     expect(options).toEqual({
@@ -91,8 +169,10 @@ describe('the telemetry set-up', () => {
         http: {
           enabled: true,
           ignoreIncomingRequestHook: expect.any(Function),
+          ignoreOutgoingRequestHook: expect.any(Function),
         },
       },
+      tracesPerSecond: 0,
     });
   });
 });

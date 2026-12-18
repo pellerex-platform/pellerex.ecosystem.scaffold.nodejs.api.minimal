@@ -21,11 +21,11 @@ and `<secret-provider-class-enabled>` are substituted by the platform
 | Health | `/health/{startup,live,ready}` (root, no `/api`), answering `Healthy` (200) or `Unhealthy` (503) from the health test `HealthTester` runs once a minute; one log line per test, and no request line and no Application Insights request record for these addresses. A new app has nothing to test: provide its checks as `HEALTH_CHECKS` in `health.module.ts`. The chart's Kubernetes checks take a pod out of traffic after two failed checks and restart it after five | NODE-D12 |
 | Config | `@nestjs/config` + `config.{env}.json`, validate-at-boot / fail-fast | NODE-D22 |
 | Secrets | CSI **tmpfs file mount**, key-per-file → `@nestjs/config` (no `secretObjects`, no env vars, never in etcd) | NODE-D6 |
-| Telemetry | `@azure/monitor-opentelemetry` (first-party) from the connection-string token | NODE-D7 |
+| Telemetry | `@azure/monitor-opentelemetry` (first-party) from the connection-string token. Every trace is kept (`tracesPerSecond: 0`: the library's default keeps at most 5 a second), and the library's own call for its settings is not recorded as one of the app's outgoing calls | NODE-D7 |
 | Logging | **pino** (`nestjs-pino`) fan-out: JSON console + daily-rolling files + App Insights via the OTel pino bridge; config-driven level; correlation id | NODE-D7 |
 | Shutdown | `app.enableShutdownHooks()` (SIGTERM drain) | NODE-D13 |
 | Node | pinned `node:22-alpine`, multi-stage, non-root (uid 1001), `npm ci --omit=dev` runtime | NODE-D15 / D21 |
-| Hardening | Helm `securityContext`: read-only root FS, drop ALL caps, no-priv-esc, seccomp `RuntimeDefault`; `npm audit` CI gate | NODE-D21 |
+| Hardening | Helm `securityContext`: read-only root FS, drop ALL caps, no-priv-esc, seccomp `RuntimeDefault`; no service account token in the pod (`automountServiceAccountToken: false`: the app never calls the Kubernetes API); `npm audit` CI gate | NODE-D21 |
 | Safety | global `ValidationPipe` + class-validator DTOs, global exception filter (no stack traces in prod), Helmet, TS `strict` | NODE-D22 |
 
 ## Environment model
