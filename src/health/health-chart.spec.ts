@@ -102,6 +102,22 @@ describe('the chart', () => {
     },
   );
 
+  it('gives the pod no key to the cluster, which the app never uses', () => {
+    const indentOf = (line: string): number =>
+      line.length - line.trimStart().length;
+    const account = chart.findIndex((line) =>
+      line.trim().startsWith('serviceAccountName:'),
+    );
+    expect(account).toBeGreaterThanOrEqual(0);
+    const token = chart.filter((line) =>
+      line.trim().startsWith('automountServiceAccountToken:'),
+    );
+
+    expect(token).toEqual([
+      `${' '.repeat(indentOf(chart[account]))}automountServiceAccountToken: false`,
+    ]);
+  });
+
   it('has an autoscaler that acts on every setting the values files give it', () => {
     const autoscaler = readFileSync(join(HELM, 'templates/hpa.yaml'), 'utf8');
 
