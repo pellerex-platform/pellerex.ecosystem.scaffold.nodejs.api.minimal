@@ -5,14 +5,18 @@ const HELM = join(__dirname, '../../infrastructure/Helm');
 const CHART = join(HELM, 'templates/deployment.yaml');
 
 /**
- * Every "key: value" line under one Kubernetes check of the chart, with the
- * nesting dropped ("path", "periodSeconds"). The chart is a Helm template, not
- * plain YAML, so it is read as text.
+ * Every "key: value" line under one setting of the chart, such as a Kubernetes
+ * check or the wait before the app stops, with the nesting dropped ("path",
+ * "periodSeconds"). The chart is a Helm template, not plain YAML, so it is read
+ * as text.
  */
-function probeSettings(chart: string[], probe: string): Record<string, string> {
-  const start = chart.findIndex((line) => line.trim() === `${probe}:`);
+function settingsUnder(
+  chart: string[],
+  setting: string,
+): Record<string, string> {
+  const start = chart.findIndex((line) => line.trim() === `${setting}:`);
   expect(start).toBeGreaterThanOrEqual(0);
-  const indent = chart[start].indexOf(probe);
+  const indent = chart[start].indexOf(setting);
   const settings: Record<string, string> = {};
   for (const line of chart.slice(start + 1)) {
     if (line.length - line.trimStart().length <= indent) {
@@ -53,9 +57,20 @@ function readValuesFile(environment: string): string[] {
 // minutes, and an answer that takes over 5 seconds counts as failed.
 describe('the chart', () => {
   const chart = readFileSync(CHART, 'utf8').split('\n');
+  const indentOf = (line: string): number =>
+    line.length - line.trimStart().length;
+  /** The chart's lines that set this key, wherever they sit. */
+  const linesSetting = (key: string): string[] =>
+    chart.filter((line) => line.trim().startsWith(`${key}:`));
+  /** The indent of the first line that sets this key. */
+  const indentOfSetting = (key: string): string => {
+    const at = chart.findIndex((line) => line.trim().startsWith(`${key}:`));
+    expect(at).toBeGreaterThanOrEqual(0);
+    return ' '.repeat(indentOf(chart[at]));
+  };
 
   it('waits up to 2 minutes for the first health test', () => {
-    expect(probeSettings(chart, 'startupProbe')).toEqual({
+    expect(settingsUnder(chart, 'startupProbe')).toEqual({
       path: '/health/startup',
       port: 'http',
       periodSeconds: '5',
@@ -64,7 +79,7 @@ describe('the chart', () => {
   });
 
   it('takes the pod out of traffic after two failed tests', () => {
-    expect(probeSettings(chart, 'readinessProbe')).toEqual({
+    expect(settingsUnder(chart, 'readinessProbe')).toEqual({
       path: '/health/ready',
       port: 'http',
       periodSeconds: '60',
@@ -74,7 +89,7 @@ describe('the chart', () => {
   });
 
   it('restarts the pod after 5 minutes of failed tests', () => {
-    expect(probeSettings(chart, 'livenessProbe')).toEqual({
+    expect(settingsUnder(chart, 'livenessProbe')).toEqual({
       path: '/health/live',
       port: 'http',
       periodSeconds: '60',
@@ -103,19 +118,27 @@ describe('the chart', () => {
   );
 
   it('gives the pod no key to the cluster, which the app never uses', () => {
-    const indentOf = (line: string): number =>
-      line.length - line.trimStart().length;
-    const account = chart.findIndex((line) =>
-      line.trim().startsWith('serviceAccountName:'),
-    );
-    expect(account).toBeGreaterThanOrEqual(0);
-    const token = chart.filter((line) =>
-      line.trim().startsWith('automountServiceAccountToken:'),
-    );
-
-    expect(token).toEqual([
-      `${' '.repeat(indentOf(chart[account]))}automountServiceAccountToken: false`,
+    expect(linesSetting('automountServiceAccountToken')).toEqual([
+      `${indentOfSetting('serviceAccountName')}automountServiceAccountToken: false`,
     ]);
+  });
+
+  // A pod that leaves (an update, a scale down) waits 15 seconds before the app
+  // is told to stop, so the front door stops sending to it and the calls it
+  // holds finish with their records; it has 120 seconds in all, as the platform
+  // charts (the owner's A of 19 Dec 2026).
+  it('gives a pod that leaves 120 seconds in all, set once for the whole pod', () => {
+    expect(linesSetting('terminationGracePeriodSeconds')).toEqual([
+      `${indentOfSetting('serviceAccountName')}terminationGracePeriodSeconds: 120`,
+    ]);
+  });
+
+  it('waits 15 seconds before the app is told to stop, so the calls it holds finish first', () => {
+    expect(linesSetting('lifecycle')).toEqual([
+      `${indentOfSetting('imagePullPolicy')}lifecycle:`,
+    ]);
+    expect(linesSetting('preStop')).toHaveLength(1);
+    expect(settingsUnder(chart, 'preStop')).toEqual({ seconds: '15' });
   });
 
   it('has an autoscaler that acts on every setting the values files give it', () => {

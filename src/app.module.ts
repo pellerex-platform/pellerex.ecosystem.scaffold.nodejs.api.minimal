@@ -8,6 +8,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HealthModule } from './health/health.module';
 import { HelloModule } from './hello/hello.module';
+import { TelemetryShutdown } from './telemetry/telemetry-shutdown';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { HelloModule } from './hello/hello.module';
     HelloModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  // TelemetryShutdown sends the monitor library's last records as the app stops.
+  providers: [AppService, TelemetryShutdown],
 })
 export class AppModule {}
