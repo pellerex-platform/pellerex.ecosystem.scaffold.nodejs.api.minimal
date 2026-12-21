@@ -86,6 +86,8 @@ src/
   common/                     no-store on every reply and the website list + global exception filter
   health/                     health test (once a minute) + controller for /health/{startup,live,ready}
   hello/                      sample endpoint + class-validator DTO + /v1/secret-status
+docker/
+  install-production-packages.sh      the Dockerfile's npm ci --omit=dev, with a time limit and up to three tries (the ARM half's emulator can hang it)
 infrastructure/
   Dockerfile is at repo root
   Helm/                       Deployment + Service(ClusterIP 80→<port-number>) + serviceaccount, per-env values; no public address: the app is reached only through the Pellerex gateway, inside the cluster
