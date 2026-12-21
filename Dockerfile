@@ -27,7 +27,10 @@ RUN npm run build
 FROM base AS prod-deps
 RUN apk add --no-cache libc6-compat
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+# npm ci --omit=dev, tried up to three times, as the emulator can crash and hang it: each number is
+# one try's limit in seconds. Together they stay inside the GitHub build's 30 minutes.
+COPY docker/install-production-packages.sh ./docker/
+RUN sh docker/install-production-packages.sh 240 480 720
 
 # --- Unit tests with coverage (built only for the unit-test-results target, never for the image) ---
 # Runs the template's own `npm test`, adding JUnit results (jest-junit) and Cobertura coverage
