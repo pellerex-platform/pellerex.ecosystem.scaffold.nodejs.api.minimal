@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import {
   FastifyAdapter,
   NestFastifyApplication,
@@ -41,7 +41,15 @@ describe('no-store on every reply and the website list', () => {
     allowedOrigins: string[],
   ): Promise<NestFastifyApplication> {
     const moduleRef = await Test.createTestingModule({
-      imports: [HealthModule],
+      imports: [
+        // The app's settings, as the database check reads them: no database.
+        ConfigModule.forRoot({
+          isGlobal: true,
+          ignoreEnvFile: true,
+          load: [() => ({ dbConnectionString: '' })],
+        }),
+        HealthModule,
+      ],
       controllers: [HelloController, FailingController],
       providers: [
         HelloService,

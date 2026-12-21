@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { DatabaseCheckService } from './database-check.service';
 import { HEALTH_CHECKS } from './health-check';
 import { HealthController } from './health.controller';
 import { HealthTester } from './health-tester';
@@ -13,6 +14,8 @@ import { HealthTester } from './health-tester';
     //   { provide: HEALTH_CHECKS, inject: [DataSource], useFactory: (dataSource: DataSource) =>
     //       [{ name: 'database', test: () => dataSource.query('SELECT 1') }] }
     { provide: HEALTH_CHECKS, useValue: [] },
+    // The check at /health/database, apart from the health test above.
+    DatabaseCheckService,
   ],
 })
 export class HealthModule {}
