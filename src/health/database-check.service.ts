@@ -154,13 +154,17 @@ function readDriverSettings(connectionString: string): DriverSettings | string {
     return 'the connection string could not be read';
   }
 
-  if (!settings.server) {
-    return 'the connection string names no server';
-  }
-  // Without a database the sign-in would reach the user's default one, which
-  // says nothing about the app's.
-  if (!settings.database) {
-    return 'the connection string names no database';
+  // Each one is needed: without a database the sign-in would reach the user's
+  // default one, which says nothing about the app's, and without a user or a
+  // password it could only be refused, at the cost of a sign-in to the shared
+  // pool.
+  if (
+    !settings.server ||
+    !settings.database ||
+    !settings.user ||
+    !settings.password
+  ) {
+    return 'the connection string lacks its server, database, user or password';
   }
 
   return {

@@ -315,18 +315,25 @@ describe('the database check', () => {
 
   it.each([
     [
-      'no database',
-      `Server=tcp:${SERVER},1433;User ID=${USER};Password=${PASSWORD};`,
-      'the connection string names no database',
+      'no server',
+      `Initial Catalog=${DATABASE};User ID=${USER};Password=${PASSWORD};`,
     ],
     [
-      'no server',
-      'not a connection string',
-      'the connection string names no server',
+      'no database',
+      `Server=tcp:${SERVER},1433;User ID=${USER};Password=${PASSWORD};`,
     ],
+    [
+      'no user',
+      `Server=tcp:${SERVER},1433;Initial Catalog=${DATABASE};Password=${PASSWORD};`,
+    ],
+    [
+      'no password',
+      `Server=tcp:${SERVER},1433;Initial Catalog=${DATABASE};User ID=${USER};`,
+    ],
+    ['nothing it can use', 'not a connection string'],
   ])(
     'answers not-reached, without signing in, when the connection string names %s',
-    async (_, connectionString, why) => {
+    async (_, connectionString) => {
       const calls = standInDatabase();
 
       expect(await databaseCheckFor(connectionString).answer()).toBe(
@@ -334,7 +341,7 @@ describe('the database check', () => {
       );
       expect(calls.settings).toHaveLength(0);
       expect(warnings).toEqual([
-        `Database check: the database was not reached (${why})`,
+        'Database check: the database was not reached (the connection string lacks its server, database, user or password)',
       ]);
     },
   );
