@@ -70,6 +70,24 @@ paths:
             text/plain:
               schema:
                 $ref: "#/components/schemas/HealthAnswer"
+  /health/database:
+    get:
+      summary: Database check, for Pellerex's move job only
+      description: Signs in to the database the connection string names and sends SELECT 1, within 5 seconds. Not part of startup, live or ready, and no Kubernetes check calls it.
+      tags: [Health]
+      responses:
+        "200":
+          description: The database answered (reached), or the app has no database (none).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseCheckAnswer"
+        "503":
+          description: The database was not reached in time (not-reached). The reason is in the log only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseCheckAnswer"
   /v1/hello:
     get:
       summary: Sample endpoint
@@ -125,6 +143,14 @@ components:
     HealthAnswer:
       type: string
       enum: [Healthy, Unhealthy]
+    DatabaseCheckAnswer:
+      type: object
+      required: [database]
+      additionalProperties: false
+      properties:
+        database:
+          type: string
+          enum: [reached, not-reached, none]
     MessageResponse:
       type: object
       properties:

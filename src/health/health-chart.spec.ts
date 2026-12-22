@@ -88,6 +88,13 @@ describe('the chart', () => {
     });
   });
 
+  // A database that is down never takes a pod out of traffic or restarts it.
+  it('has no Kubernetes check that calls the database check', () => {
+    expect(chart.filter((line) => line.includes('/health/database'))).toEqual(
+      [],
+    );
+  });
+
   it('restarts the pod after 5 minutes of failed tests', () => {
     expect(settingsUnder(chart, 'livenessProbe')).toEqual({
       path: '/health/live',

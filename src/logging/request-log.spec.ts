@@ -1,4 +1,5 @@
 import { Controller, Get, Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import {
   FastifyAdapter,
   NestFastifyApplication,
@@ -43,6 +44,12 @@ describe('the request log under Nest and Fastify', () => {
         LoggerModule.forRoot({
           pinoHttp: [options, { write: (line: string) => written.push(line) }],
         }),
+        // The app's settings, as the database check reads them: no database.
+        ConfigModule.forRoot({
+          isGlobal: true,
+          ignoreEnvFile: true,
+          load: [() => ({ dbConnectionString: '' })],
+        }),
         HealthModule,
       ],
       controllers: [SampleController],
@@ -84,7 +91,9 @@ describe('the request log under Nest and Fastify', () => {
     expect(written).toHaveLength(0);
   });
 
-  it.each(['/v1/hello', '/health/readyz'])(
+  // The database check keeps its request line: only Pellerex's move job asks
+  // it, and its line shows when a move checked.
+  it.each(['/v1/hello', '/health/readyz', '/health/database'])(
     'writes the request line of any other address: %s',
     async (url) => {
       expect(await requestLinesOf(url)).toHaveLength(1);

@@ -18,7 +18,7 @@ and `<secret-provider-class-enabled>` are substituted by the platform
 | HTTP adapter | **Fastify** (`@nestjs/platform-fastify`), held at 11.2.11 in `package-lock.json`: 11.2.12 brings `path-to-regexp` 9, which ships only as an ES module, and Jest 30 cannot load it, so the unit tests fail. Move it once the tests can load ES modules | NODE-D20 |
 | Package overrides | `overrides` in `package.json` take packages to fixed releases that the packages bringing them in do not ask for yet: the OpenTelemetry SDK, logs and HTTP tracing to the 0.223 line (`@azure/monitor-opentelemetry` 1.21.0 asks for 0.221, and the HTTP tracing fix is 0.222.0), `glob` to 14 under Jest and the Nest CLI, and `minimatch` to 11 for the copies from 7.0.0 to 11.0.7. The four OpenTelemetry entries move together, and with them `@opentelemetry/instrumentation` and `@opentelemetry/instrumentation-pino` in `dependencies`. Take an entry out once the package that brings it in asks for the fixed release itself | NODE-D21 |
 | Port | The `<port-number>` token everywhere, provisioned platform-wide | NODE-D5 |
-| Health | `/health/{startup,live,ready}` (root, no `/api`), answering `Healthy` (200) or `Unhealthy` (503) from the health test `HealthTester` runs once a minute; one log line per test, and no request line and no Application Insights request record for these addresses. A new app has nothing to test: provide its checks as `HEALTH_CHECKS` in `health.module.ts`. The chart's Kubernetes checks take a pod out of traffic after two failed checks and restart it after five | NODE-D12 |
+| Health | `/health/{startup,live,ready}` (root, no `/api`), answering `Healthy` (200) or `Unhealthy` (503) from the health test `HealthTester` runs once a minute; one log line per test, and no request line and no Application Insights request record for these addresses. A new app has nothing to test: provide its checks as `HEALTH_CHECKS` in `health.module.ts`. The chart's Kubernetes checks take a pod out of traffic after two failed checks and restart it after five. Beside them, `/health/database` answers whether the app reaches its database, for Pellerex's move job only (plan step 1420): it signs in with the `DbConnectionString` secret and sends `SELECT 1` within 5 seconds, answering `{"database": "reached"}` (200), `{"database": "not-reached"}` (503) or, with no connection string, `{"database": "none"}` (200); why it failed goes to one warning line of codes only. It is not part of startup, live or ready, no Kubernetes check calls it, and its calls keep their request line and record | NODE-D12 |
 | Config | `@nestjs/config` + `config.{env}.json`, validate-at-boot / fail-fast | NODE-D22 |
 | Secrets | CSI **tmpfs file mount**, key-per-file → `@nestjs/config` (no `secretObjects`, no env vars, never in etcd) | NODE-D6 |
 | Telemetry | `@azure/monitor-opentelemetry` (first-party) from the connection-string token. Every trace is kept (`tracesPerSecond: 0`: the library's default keeps at most 5 a second), and the library's own call for its settings is not recorded as one of the app's outgoing calls. An outgoing call record keeps its address up to the question mark, without the query text, as in the .NET and Java templates (the call itself still goes out with its query). Every record names the app by its own name, the repository's normalised name, which `instrument.ts` sets as `OTEL_SERVICE_NAME` before the library is set up | NODE-D7 |
@@ -84,7 +84,7 @@ src/
   logging/                    pino sink fan-out: rotating file streams + logger options
   telemetry/instrument.ts     Azure Monitor OpenTelemetry init + pino→OTel logs bridge (imported first)
   common/                     no-store on every reply and the website list + global exception filter
-  health/                     health test (once a minute) + controller for /health/{startup,live,ready}
+  health/                     health test (once a minute) + controller for /health/{startup,live,ready} + the database check, /health/database
   hello/                      sample endpoint + class-validator DTO + /v1/secret-status
 docker/
   install-production-packages.sh      the Dockerfile's npm ci --omit=dev, with a time limit and up to three tries (the ARM half's emulator can hang it)
@@ -108,7 +108,7 @@ npm test
 npm run build              # -> dist/
 ```
 
-Health: `GET /health/startup|live|ready`. Sample: `GET /v1/hello`, `POST /v1/echo`
+Health: `GET /health/startup|live|ready`, and the database check `GET /health/database`. Sample: `GET /v1/hello`, `POST /v1/echo`
 `{ "message": "..." }`, `GET /v1/secret-status` (proves the Key Vault secret was
 read from the tmpfs mount without exposing its value).
 

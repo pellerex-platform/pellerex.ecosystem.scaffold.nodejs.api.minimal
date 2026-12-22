@@ -108,6 +108,7 @@ describe('the telemetry set-up', () => {
     '/health',
     '/health/readyz',
     '/health/ready/details',
+    '/health/database',
   ])('keeps the request record of any other address: %s', (url) => {
     expect(leavesOut(url)).toBe(false);
   });
