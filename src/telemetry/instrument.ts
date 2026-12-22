@@ -6,6 +6,10 @@
  * The connection string comes from the tokenised
  * `<azure-app-insights-connection-string-in-{env}>` value in `config.{env}.json`
  * (or the `APPLICATIONINSIGHTS_CONNECTION_STRING` env var for local runs).
+ *
+ * When the chart gives the app the address of its shard's node collector, the
+ * app's traces go there too, or there alone when it has no connection string
+ * (node-collector.ts). With no address, nothing changes here.
  */
 import type { IncomingMessage, RequestOptions } from 'http';
 import {
@@ -16,6 +20,11 @@ import { registerInstrumentations } from '@opentelemetry/instrumentation';
 import { PinoInstrumentation } from '@opentelemetry/instrumentation-pino';
 import { isUnsubstitutedToken, loadConfigFile } from '../config/config-file';
 import { HEALTH_PATHS } from '../health/health-paths';
+import {
+  addAppToResourceAttributesSetting,
+  nodeCollectorTracing,
+  startTracingToNodeCollector,
+} from './node-collector';
 
 /**
  * Where the Azure Monitor library asks for its own settings, 5 to 15 seconds
@@ -90,24 +99,40 @@ function resolveConnectionString(): string {
   return file?.azure?.applicationInsights?.connectionString || '';
 }
 
+/**
+ * Whether a call the app answers is to one of the health addresses, matched
+ * whole, without its query. Such a call gets no span, and so no request record:
+ * Application Insights keeps the span of every incoming call as a request
+ * record, and the health test writes its own line. Nothing done while such a
+ * call is answered gets a span either.
+ */
+function isHealthCall(request: IncomingMessage): boolean {
+  return HEALTH_PATHS.has((request.url ?? '').split('?')[0]);
+}
+
 const connectionString = resolveConnectionString();
 
+/**
+ * What sending to the shard's node collector adds (node-collector.ts), when the
+ * chart gives the app the collector's address, and undefined when it gives none:
+ * then nothing below sends OTLP, and Application Insights is set up exactly as
+ * it would be without the collector.
+ */
+const nodeCollector = nodeCollectorTracing(SERVICE_NAME);
+
 if (connectionString && !isUnsubstitutedToken(connectionString)) {
-  // A call to a health address gets no span, and so no request record:
-  // Application Insights keeps the span of every incoming call as a request
-  // record, and the health test writes its own line. Nothing done while such a
-  // call is answered gets a span either. The address is matched whole, without
-  // its query. The library's own call for its settings gets no span either, so
-  // it is not recorded as an outgoing call of the app; every other outgoing call
-  // is. These options take the place of the library's own for HTTP, which only
-  // say `enabled`, so `enabled` is said again: without it no HTTP call at all
-  // would be recorded.
+  // A call to a health address gets no span (isHealthCall). The library's own
+  // call for its settings gets no span either, so it is not recorded as an
+  // outgoing call of the app; every other outgoing call is. These options take
+  // the place of the library's own for HTTP, which only say `enabled`, so
+  // `enabled` is said again: without it no HTTP call at all would be recorded.
+  // With the node collector, a request's span also leaves its query text off.
   const httpInstrumentationOptions = {
     enabled: true,
-    ignoreIncomingRequestHook: (request: IncomingMessage) =>
-      HEALTH_PATHS.has((request.url ?? '').split('?')[0]),
+    ignoreIncomingRequestHook: isHealthCall,
     ignoreOutgoingRequestHook: (request: RequestOptions) =>
       (request.hostname ?? request.host) === MONITOR_SETTINGS_HOST,
+    ...nodeCollector?.httpOptions,
   };
   // Every record names the app by its own name. The library reads the name
   // from OTEL_SERVICE_NAME, OpenTelemetry's setting for it, as it is set up, so
@@ -117,6 +142,11 @@ if (connectionString && !isUnsubstitutedToken(connectionString)) {
   // the app with; a resource given in code would take the place of all of it,
   // and needs a package of its own.
   process.env.OTEL_SERVICE_NAME = SERVICE_NAME;
+  // With the node collector, every span names the app's environment as well as
+  // its name, as the spans the collector gets must.
+  if (nodeCollector) {
+    addAppToResourceAttributesSetting(nodeCollector);
+  }
   useAzureMonitor({
     azureMonitorExporterOptions: { connectionString },
     instrumentationOptions: { http: httpInstrumentationOptions },
@@ -127,7 +157,12 @@ if (connectionString && !isUnsubstitutedToken(connectionString)) {
     // set: every one.
     tracesPerSecond: 0,
     // Outgoing call records are sent without the query text of their address.
-    spanProcessors: [queryTextRemovingSpanProcessor],
+    // With the node collector, every span also goes there, after that processor
+    // has run.
+    spanProcessors: [
+      queryTextRemovingSpanProcessor,
+      ...(nodeCollector ? [nodeCollector.spanProcessor] : []),
+    ],
   });
   // Bridge pino → OpenTelemetry logs: every pino record is ALSO emitted to the
   // logs pipeline useAzureMonitor registered, so application logs land in App
@@ -135,16 +170,41 @@ if (connectionString && !isUnsubstitutedToken(connectionString)) {
   // equivalent — first-party, in-process, no collector). The instrumentation
   // additionally injects trace_id/span_id into each pino line (log↔trace
   // correlation). Must be registered BEFORE nestjs-pino loads pino.
+  // With the node collector, the calls made with fetch and to the database are
+  // recorded as well: the collector's dependency map draws the app's calls from
+  // their spans.
   registerInstrumentations({
-    instrumentations: [new PinoInstrumentation()],
+    instrumentations: [
+      new PinoInstrumentation(),
+      ...(nodeCollector?.instrumentations ?? []),
+    ],
   });
   // eslint-disable-next-line no-console
   console.log(
     '[telemetry] Azure Monitor OpenTelemetry initialised (traces+metrics+logs)',
   );
+  if (nodeCollector) {
+    // eslint-disable-next-line no-console
+    console.log(
+      `[telemetry] traces also sent to the node collector at ${nodeCollector.endpoint}`,
+    );
+  }
+} else if (nodeCollector) {
+  // No Application Insights: the node collector is the one place the app's
+  // spans go. A call to a health address gets no span here either, and an
+  // outgoing call's span leaves the query text of its address off.
+  startTracingToNodeCollector(
+    nodeCollector,
+    { ignoreIncomingRequestHook: isHealthCall },
+    [queryTextRemovingSpanProcessor],
+  );
+  // eslint-disable-next-line no-console
+  console.log(
+    `[telemetry] traces sent to the node collector at ${nodeCollector.endpoint}, with no App Insights connection string`,
+  );
 } else {
   // eslint-disable-next-line no-console
   console.log(
-    '[telemetry] no App Insights connection string configured — telemetry disabled',
+    '[telemetry] no App Insights connection string and no node collector address configured: telemetry disabled',
   );
 }
