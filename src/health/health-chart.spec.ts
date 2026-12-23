@@ -148,6 +148,42 @@ describe('the chart', () => {
     expect(settingsUnder(chart, 'preStop')).toEqual({ seconds: '15' });
   });
 
+  // The shard's node collector (src/telemetry/node-collector.ts): no values file
+  // names one until a shard's values set it, and the chart writes its address
+  // into the pod only when one is named, so an app with none sends no OTLP.
+  it.each(['production', 'staging', 'qualityassurance'])(
+    'names no node collector in %s, so the app sends no OTLP there',
+    (environment) => {
+      expect(
+        readValuesFile(environment).filter((line) =>
+          line.startsWith('nodeCollectorEndpoint:'),
+        ),
+      ).toEqual(['nodeCollectorEndpoint: ""']);
+    },
+  );
+
+  it('gives the pod the node collector address only when the values name one, beside its other settings', () => {
+    const at = chart.findIndex(
+      (line) => line.trim() === '{{- with .Values.nodeCollectorEndpoint }}',
+    );
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(chart.slice(at, at + 4).map((line) => line.trim())).toEqual([
+      '{{- with .Values.nodeCollectorEndpoint }}',
+      '- name: OTEL_EXPORTER_OTLP_ENDPOINT',
+      'value: {{ . | quote }}',
+      '{{- end }}',
+    ]);
+    expect(
+      chart.filter((line) => line.includes('OTEL_EXPORTER_OTLP_ENDPOINT')),
+    ).toHaveLength(1);
+    expect(indentOf(chart[at + 1])).toBe(
+      indentOf(
+        chart.find((line) => line.trim() === '- name: {{ $v.name | quote }}') ??
+          '',
+      ),
+    );
+  });
+
   it('has an autoscaler that acts on every setting the values files give it', () => {
     const autoscaler = readFileSync(join(HELM, 'templates/hpa.yaml'), 'utf8');
 

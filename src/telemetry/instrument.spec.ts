@@ -15,6 +15,13 @@ jest.mock('@opentelemetry/instrumentation', () => ({
 jest.mock('@opentelemetry/instrumentation-pino', () => ({
   PinoInstrumentation: jest.fn(),
 }));
+// These tests set Application Insights up with no node collector address, so
+// the collector's part adds nothing. The node collector's own tests are in
+// node-collector.spec.ts and the files beside it.
+jest.mock('./node-collector', () => ({
+  nodeCollectorTracing: () => undefined,
+  startTracingToNodeCollector: jest.fn(),
+}));
 
 const CONNECTION_STRING =
   'InstrumentationKey=00000000-0000-0000-0000-000000000000';
