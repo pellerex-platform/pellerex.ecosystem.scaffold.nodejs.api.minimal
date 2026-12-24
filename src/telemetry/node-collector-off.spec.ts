@@ -1,8 +1,14 @@
-import { trace } from '@opentelemetry/api';
+import { context, trace } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api-logs';
+import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-grpc';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
+import diagnosticsChannel from 'diagnostics_channel';
 import { nodeCollectorTracing } from './node-collector';
 
-// The exporter is a stand-in, so the tests see whether one is ever made.
+// The exporters are stand-ins, so the tests see whether one is ever made.
+jest.mock('@opentelemetry/exporter-logs-otlp-grpc', () => ({
+  OTLPLogExporter: jest.fn(),
+}));
 jest.mock('@opentelemetry/exporter-trace-otlp-grpc', () => ({
   OTLPTraceExporter: jest.fn(),
 }));
@@ -38,6 +44,7 @@ describe('an app on a shard that names no node collector', () => {
     delete process.env.APPLICATIONINSIGHTS_CONNECTION_STRING;
     process.env.APP_ENV = 'staging';
     const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    jest.spyOn(diagnosticsChannel, 'subscribe');
 
     await import('./instrument');
 
@@ -53,6 +60,17 @@ describe('an app on a shard that names no node collector', () => {
 
   it('makes no exporter, so it tries no connection', () => {
     expect(OTLPTraceExporter).not.toHaveBeenCalled();
+  });
+
+  it('makes no exporter for log lines, and starts no pipeline that takes them', () => {
+    expect(OTLPLogExporter).not.toHaveBeenCalled();
+    expect(logs.getLogger('test').enabled({ context: context.active() })).toBe(
+      false,
+    );
+  });
+
+  it('names no request, so Fastify runs no hook of the telemetry', () => {
+    expect(diagnosticsChannel.subscribe).not.toHaveBeenCalled();
   });
 
   it('records nothing, with neither Application Insights nor a node collector', () => {

@@ -91,9 +91,9 @@ spec:
               value: {{ $v.value | quote }}
             {{- end }}
             # The address of the shard's node collector (nodeCollectorEndpoint in the values),
-            # written only when a shard names one: the app then sends its traces there over OTLP
-            # gRPC (src/telemetry/node-collector.ts). Empty, the variable is left out of the pod
-            # and the app sends no OTLP at all.
+            # written only when a shard names one: the app then sends its traces and log lines there
+            # over OTLP gRPC (src/telemetry/node-collector.ts). Empty, the variable is left out of
+            # the pod and the app sends no OTLP at all.
             {{- with .Values.nodeCollectorEndpoint }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ . | quote }}
