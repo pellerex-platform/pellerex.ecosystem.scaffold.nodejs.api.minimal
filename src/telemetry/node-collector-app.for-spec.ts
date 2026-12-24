@@ -11,7 +11,8 @@
  * It asks itself for each path in PATHS_TO_ASK over a plain connection, which no
  * instrumentation records, so every span is the app's own. Then it closes, and
  * writes each answer's status and time, the time it took to close and why the
- * close failed, if it did, as its last line.
+ * close failed, if it did, as its last line, and leaves, as Nest ends an app that
+ * was told to stop.
  */
 import './instrument';
 
@@ -196,14 +197,12 @@ async function run(): Promise<void> {
   await app
     .close()
     .catch((error: Error) => (closeFailure = error.message || String(error)));
-  // eslint-disable-next-line no-console
-  console.log(
-    JSON.stringify({
-      answers,
-      closeMilliseconds: Date.now() - closing,
-      closeFailure,
-    }),
-  );
+  const lastLine = JSON.stringify({
+    answers,
+    closeMilliseconds: Date.now() - closing,
+    closeFailure,
+  });
+  process.stdout.write(`${lastLine}\n`, () => process.exit(0));
 }
 
 run().catch((error: unknown) => {

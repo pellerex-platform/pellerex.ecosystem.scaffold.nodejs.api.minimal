@@ -3,7 +3,10 @@ import { createServer as createTcpServer, Socket } from 'net';
 import {
   type AppRun,
   CLIENT_SPAN,
+  LAST_RECORDS_NOT_SENT,
   listenOnAFreePort,
+  LONGEST_ANSWER_MS,
+  LONGEST_STOP_MS,
   runTheApp,
   SERVER_SPAN,
   type SpanSent,
@@ -122,8 +125,7 @@ describe('an app on a shard that names its node collector', () => {
  * request is answered as fast as with no collector, and the app still stops,
  * saying why its last spans were not sent. The app starts sending a batch a
  * millisecond after a span ends, so its sends are waiting on the collector while
- * it answers; each send waits up to 3 seconds here (OTEL_EXPORTER_OTLP_TIMEOUT),
- * 10 by default.
+ * it answers, 10 seconds each.
  */
 describe('an app whose node collector does not answer', () => {
   /** How many requests the app answers while its sends wait on the collector. */
@@ -140,7 +142,6 @@ describe('an app whose node collector does not answer', () => {
       {
         OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${port}`,
         OTEL_BSP_SCHEDULE_DELAY: '1',
-        OTEL_EXPORTER_OTLP_TIMEOUT: '3000',
       },
       Array.from({ length: REQUESTS }, () => '/v1/hello'),
     );
@@ -166,11 +167,11 @@ describe('an app whose node collector does not answer', () => {
   it('answers every request well within the time one send waits for the collector', () => {
     expect(
       Math.max(...run.answers.map(({ milliseconds }) => milliseconds)),
-    ).toBeLessThan(1_000);
+    ).toBeLessThan(LONGEST_ANSWER_MS);
   });
 
   it('still stops, well within the 120 seconds the chart gives a pod to leave, saying why its last spans were not sent', () => {
-    expect(run.closeMilliseconds).toBeLessThan(30_000);
-    expect(run.closeFailure).toContain('DEADLINE_EXCEEDED');
+    expect(run.closeMilliseconds).toBeLessThan(LONGEST_STOP_MS);
+    expect(run.closeFailure).toMatch(LAST_RECORDS_NOT_SENT);
   });
 });

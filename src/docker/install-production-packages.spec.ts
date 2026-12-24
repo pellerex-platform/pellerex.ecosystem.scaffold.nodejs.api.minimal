@@ -18,6 +18,20 @@ const INSTALL = join(
   'install-production-packages.sh',
 );
 
+// The longest one run of the script may take: more than its three tries together.
+const LONGEST_RUN_MS = 40_000;
+
+jest.setTimeout(LONGEST_RUN_MS);
+
+/** How npm ends when it hangs: not by itself, so only its limit ends it. */
+const HANGS = 'exec sleep 15';
+
+/** The limit of a try that hangs, in seconds: short, since the test waits for it. */
+const LIMIT_WHEN_NPM_HANGS = '1';
+
+/** The limit of any other try, in seconds: long enough for a busy machine, and never waited for. */
+const LIMIT_WHEN_NPM_ENDS = '10';
+
 // The Dockerfile installs the production packages with this script. npm is played by a small stand-in,
 // which writes one line each time it runs, so each test says how each try ends.
 describe('the install of the production packages', () => {
@@ -37,19 +51,18 @@ describe('the install of the production packages', () => {
     const npm = `#!/bin/sh\necho "$*" >> "${calls}"\ncase $(wc -l < "${calls}" | tr -d ' ') in\n${cases}\nesac\n`;
     writeFileSync(join(folder, 'npm'), npm);
     chmodSync(join(folder, 'npm'), 0o755);
-
-    const { status, stdout, stderr } = spawnSync(
-      'sh',
-      [INSTALL, '1', '1', '1'],
-      {
-        env: {
-          ...process.env,
-          PATH: `${folder}:${process.env.PATH}`,
-        },
-        encoding: 'utf8',
-        timeout: 20_000,
-      },
+    const limits = [0, 1, 2].map((index) =>
+      tries[index] === HANGS ? LIMIT_WHEN_NPM_HANGS : LIMIT_WHEN_NPM_ENDS,
     );
+
+    const { status, stdout, stderr } = spawnSync('sh', [INSTALL, ...limits], {
+      env: {
+        ...process.env,
+        PATH: `${folder}:${process.env.PATH}`,
+      },
+      encoding: 'utf8',
+      timeout: LONGEST_RUN_MS,
+    });
     const asked = existsSync(calls)
       ? readFileSync(calls, 'utf8').trim().split('\n')
       : [];
@@ -65,10 +78,7 @@ describe('the install of the production packages', () => {
   });
 
   it('kills an install that hangs, says so, and installs again', () => {
-    const { status, stdout, stderr, asked } = installWhenNpm(
-      'exec sleep 15',
-      'exit 0',
-    );
+    const { status, stdout, stderr, asked } = installWhenNpm(HANGS, 'exit 0');
 
     expect(status).toBe(0);
     expect(asked).toHaveLength(2);
@@ -105,11 +115,7 @@ describe('the install of the production packages', () => {
   });
 
   it('stops the build when the last try hangs too', () => {
-    const { status, stderr, asked } = installWhenNpm(
-      'exec sleep 15',
-      'exec sleep 15',
-      'exec sleep 15',
-    );
+    const { status, stderr, asked } = installWhenNpm(HANGS, HANGS, HANGS);
 
     expect(status).toBe(1);
     expect(asked).toHaveLength(3);

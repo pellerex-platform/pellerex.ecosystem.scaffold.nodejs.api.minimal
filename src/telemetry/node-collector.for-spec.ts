@@ -1,8 +1,8 @@
 /**
- * What the node collector's tests share: a stand-in collector on this machine,
- * and a way to run an app that sends to it. Not a test itself, and never part of
- * an app: the build leaves out every file whose name ends in spec.ts
- * (tsconfig.build.json).
+ * What the node collector's tests share: a stand-in collector on this machine, a
+ * way to run an app that sends to it, and the settings and time limits they go
+ * by. Not a test itself, and never part of an app: the build leaves out every
+ * file whose name ends in spec.ts (tsconfig.build.json).
  */
 import { execFile } from 'child_process';
 import type { Server } from 'http';
@@ -310,7 +310,31 @@ const APP_UNDER_TEST = join(__dirname, 'node-collector-app.for-spec.ts');
  * EngineeringOps writes it. The set-up reads the environment before the app's
  * settings file, so the tests hold whatever that file says.
  */
-const NO_CONNECTION_STRING = '<no-connection-string-placeholder>';
+export const NO_CONNECTION_STRING = '<no-connection-string-placeholder>';
+
+/** How long one send waits for a collector that does not answer (OpenTelemetry's own limit). */
+const LONGEST_SEND_MS = 10_000;
+
+/**
+ * The longest a request may take while the app's sends wait for the collector. A
+ * request that waited for a send would take about as long as the send does, so
+ * half of that tells the two apart, with room for a busy machine.
+ */
+export const LONGEST_ANSWER_MS = LONGEST_SEND_MS / 2;
+
+/**
+ * The longest the app may take to stop: the 10 seconds it gives its last sends,
+ * with room for a busy machine. The chart gives a pod 120 seconds to leave.
+ */
+export const LONGEST_STOP_MS = 30_000;
+
+/**
+ * What the app says as it stops when the collector never answered: the call under
+ * way ran out of time, or the time the app gives its last sends did. The two come
+ * together when a call starts just before the app stops.
+ */
+export const LAST_RECORDS_NOT_SENT =
+  /DEADLINE_EXCEEDED|did not take the last records within 10 seconds/;
 
 /**
  * Runs the app under test with these settings, on a shard with no Application

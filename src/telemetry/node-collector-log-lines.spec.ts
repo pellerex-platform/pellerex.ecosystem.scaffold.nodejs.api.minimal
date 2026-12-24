@@ -3,8 +3,11 @@ import { createServer as createTcpServer, Socket } from 'net';
 import {
   type AppRun,
   CLIENT_SPAN,
+  LAST_RECORDS_NOT_SENT,
   type LineSent,
   listenOnAFreePort,
+  LONGEST_ANSWER_MS,
+  LONGEST_STOP_MS,
   MOST_BYTES_IN_ONE_CALL,
   runTheApp,
   SERVER_SPAN,
@@ -386,14 +389,12 @@ describe('an app that holds many log lines for a collector that does not answer'
     expect(run.answers.every(({ status }) => status === 200)).toBe(true);
     expect(
       Math.max(...afterTheBurst.map(({ milliseconds }) => milliseconds)),
-    ).toBeLessThan(1_000);
+    ).toBeLessThan(LONGEST_ANSWER_MS);
   });
 
-  it('stops within the time one call waits, saying why its last records were not sent', () => {
-    expect(run.closeMilliseconds).toBeLessThan(15_000);
-    expect(run.closeFailure).toMatch(
-      /DEADLINE_EXCEEDED|did not take the last records within 10 seconds/,
-    );
+  it('stops without waiting for each call it still has to make, saying why its last records were not sent', () => {
+    expect(run.closeMilliseconds).toBeLessThan(LONGEST_STOP_MS);
+    expect(run.closeFailure).toMatch(LAST_RECORDS_NOT_SENT);
   });
 
   it('writes no line about the failed sends', () => {

@@ -4,6 +4,7 @@ import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-grpc';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
 import diagnosticsChannel from 'diagnostics_channel';
 import { nodeCollectorTracing } from './node-collector';
+import { NO_CONNECTION_STRING } from './node-collector.for-spec';
 
 // The exporters are stand-ins, so the tests see whether one is ever made.
 jest.mock('@opentelemetry/exporter-logs-otlp-grpc', () => ({
@@ -12,13 +13,6 @@ jest.mock('@opentelemetry/exporter-logs-otlp-grpc', () => ({
 jest.mock('@opentelemetry/exporter-trace-otlp-grpc', () => ({
   OTLPTraceExporter: jest.fn(),
 }));
-
-/**
- * The connection string of an app made without Application Insights, in the form
- * EngineeringOps writes it. The set-up reads the environment before the app's
- * settings file, so the tests hold whatever that file says.
- */
-const NO_CONNECTION_STRING = '<no-connection-string-placeholder>';
 
 /** Puts an environment setting back as the machine had it. */
 function putBack(name: string, value: string | undefined): void {
