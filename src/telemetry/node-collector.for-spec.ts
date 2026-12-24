@@ -306,10 +306,15 @@ const TEMPLATE_FOLDER = join(__dirname, '..', '..');
 const APP_UNDER_TEST = join(__dirname, 'node-collector-app.for-spec.ts');
 
 /**
+ * The connection string of an app made without Application Insights, in the form
+ * EngineeringOps writes it. The set-up reads the environment before the app's
+ * settings file, so the tests hold whatever that file says.
+ */
+const NO_CONNECTION_STRING = '<no-connection-string-placeholder>';
+
+/**
  * Runs the app under test with these settings, on a shard with no Application
- * Insights: the staging settings file holds the unfilled Application Insights
- * token, as an app on AWS does, and the machine's own connection string, if it
- * has one, is left out.
+ * Insights, as on AWS.
  */
 export function runTheApp(
   settings: Record<string, string>,
@@ -318,10 +323,10 @@ export function runTheApp(
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     APP_ENV: 'staging',
+    APPLICATIONINSIGHTS_CONNECTION_STRING: NO_CONNECTION_STRING,
     PATHS_TO_ASK: JSON.stringify(pathsToAsk),
     ...settings,
   };
-  delete environment.APPLICATIONINSIGHTS_CONNECTION_STRING;
   return new Promise((resolve, reject) =>
     execFile(
       process.execPath,

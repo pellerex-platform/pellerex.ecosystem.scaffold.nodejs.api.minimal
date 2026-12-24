@@ -2,10 +2,10 @@
  * Sends the app's log lines to the shard's node collector, beside its traces
  * (node-collector.ts), when the shard names one. On AWS the collector for
  * customer apps writes them to the app's own log store, where the Logs page
- * reads them (plan step 1534). They are the lines Application Insights gets on
- * Azure: the same lowest level, text and names, through the same bridge from
- * pino, and each line written in a request carries the request's trace id and
- * span id. The collector's copy also names the request (request-operation.ts).
+ * reads them. They are the lines Application Insights gets on Azure: the same
+ * lowest level, text and names, through the same bridge from pino, and each line
+ * written in a request carries the request's trace id and span id. The
+ * collector's copy also names the request (request-operation.ts).
  *
  * The console and the log files stay as they are. What OpenTelemetry says about
  * its own work, such as a call the collector did not take, goes to its own

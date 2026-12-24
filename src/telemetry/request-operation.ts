@@ -2,9 +2,9 @@
  * Names the request that each record sent to the node collector was made in:
  * the method, a space, and the route with its slash in front, such as
  * GET /v1/orders/{id}. Pellerex's Logs page finds and groups an app's records by
- * this name, which all five API templates write in this one form (plan step
- * 1534). It is never the address as it was called: that can hold an id or a
- * person's details, and makes one name for each call.
+ * this name, which all five API templates write in this one form. It is never the
+ * address as it was called: that can hold an id or a person's details, and makes
+ * one name for each call.
  *
  * Fastify knows the route of a request before anything else runs for it, so the
  * name is kept then for the request's own span. A span or a log line made while
