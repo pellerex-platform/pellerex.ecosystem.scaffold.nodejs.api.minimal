@@ -13,6 +13,13 @@ jest.mock('@opentelemetry/exporter-trace-otlp-grpc', () => ({
   OTLPTraceExporter: jest.fn(),
 }));
 
+/**
+ * The connection string of an app made without Application Insights, in the form
+ * EngineeringOps writes it. The set-up reads the environment before the app's
+ * settings file, so the tests hold whatever that file says.
+ */
+const NO_CONNECTION_STRING = '<no-connection-string-placeholder>';
+
 /** Puts an environment setting back as the machine had it. */
 function putBack(name: string, value: string | undefined): void {
   if (value === undefined) {
@@ -26,8 +33,8 @@ function putBack(name: string, value: string | undefined): void {
  * The chart leaves OTEL_EXPORTER_OTLP_ENDPOINT out of the pod while
  * nodeCollectorEndpoint is empty, which it is in every values file until a
  * shard sets it: then the app makes no exporter, so it tries no connection and
- * sends no OTLP at all. This app has no Application Insights either (the staging
- * settings file holds the unfilled token), so it records nothing.
+ * sends no OTLP at all. This app has no Application Insights either, so it
+ * records nothing.
  */
 describe('an app on a shard that names no node collector', () => {
   const settingsOfTheMachine = Object.fromEntries(
@@ -41,7 +48,7 @@ describe('an app on a shard that names no node collector', () => {
 
   beforeAll(async () => {
     delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
-    delete process.env.APPLICATIONINSIGHTS_CONNECTION_STRING;
+    process.env.APPLICATIONINSIGHTS_CONNECTION_STRING = NO_CONNECTION_STRING;
     process.env.APP_ENV = 'staging';
     const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.spyOn(diagnosticsChannel, 'subscribe');
