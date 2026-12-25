@@ -26,8 +26,11 @@ jest.setTimeout(LONGEST_RUN_MS);
 /** How npm ends when it hangs: not by itself, so only its limit ends it. */
 const HANGS = 'exec sleep 15';
 
-/** The limit of a try that hangs, in seconds: short, since the test waits for it. */
-const LIMIT_WHEN_NPM_HANGS = '1';
+/**
+ * The limit of a try that hangs, in seconds: short, since the test waits for it, but long enough for
+ * the stand-in to start and write its line on a busy machine.
+ */
+const LIMIT_WHEN_NPM_HANGS = '3';
 
 /** The limit of any other try, in seconds: long enough for a busy machine, and never waited for. */
 const LIMIT_WHEN_NPM_ENDS = '10';

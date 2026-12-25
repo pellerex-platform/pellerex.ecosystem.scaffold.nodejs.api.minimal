@@ -1,11 +1,11 @@
 /**
  * Sends the app's traces to the OpenTelemetry collector of the shard it runs on,
- * when the shard names one. Each cloud keeps its telemetry in its own store
- * (decision MC-D4): on AWS a collector for customer apps alone writes each app's
- * traces and log lines to that app's own store, and the platform's dependency
- * map draws an app's calls to other services and to its database from the spans
- * of those calls. The chart sets OTEL_EXPORTER_OTLP_ENDPOINT from its
- * nodeCollectorEndpoint value, which is empty unless a shard sets it (on AWS
+ * when the shard names one. Each cloud keeps its telemetry in its own store: on
+ * AWS a collector for customer apps alone writes each app's traces and log lines
+ * to that app's own store, and the platform's dependency map draws an app's
+ * calls to other services and to its database from the spans of those calls. The
+ * chart sets OTEL_EXPORTER_OTLP_ENDPOINT from its nodeCollectorEndpoint value,
+ * which is empty unless a shard sets it (on AWS
  * http://customer-apps-collector.monitoring:4317). With no address nothing here
  * is made, and the app sends no OTLP at all.
  *

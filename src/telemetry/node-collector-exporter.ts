@@ -4,10 +4,10 @@
  * each record, and how much goes in one call.
  *
  * The collector takes at most 4 MB in one call and refuses a larger one whole,
- * with every record in it (measured on 25 Dec 2026: 512 lines of 7 KB were all
- * kept, 512 lines of 9 KB were all lost). 512 is what the libraries put in one
- * call by themselves, so a burst of errors with long stacks would be lost just
- * when it matters. The limits below are the same in all five API templates.
+ * with every record in it (measured: 512 lines of 7 KB were all kept, 512 lines
+ * of 9 KB were all lost). 512 is what the libraries put in one call by
+ * themselves, so a burst of errors with long stacks would be lost just when it
+ * matters. The limits below are the same in all five API templates.
  */
 import type { Attributes } from '@opentelemetry/api';
 import type { AnyValue } from '@opentelemetry/api-logs';
