@@ -1,6 +1,7 @@
 # compiled output
 /dist
 /node_modules
+/acceptance-tests/node_modules
 /build
 
 # logs
