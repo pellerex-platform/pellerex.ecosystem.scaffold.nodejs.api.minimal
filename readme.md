@@ -98,6 +98,7 @@ infrastructure/
   Dockerfile is at repo root
   Helm/                       Deployment + Service(ClusterIP 80→<port-number>) + serviceaccount, per-env values; no public address: the app is reached only through the Pellerex gateway, inside the cluster
   secret-provider-class-{env}.yaml   CSI file mount, *-api-vault, no secretObjects
+  aws/secret-provider-class-{env}.yaml   the same secrets, in files with the same names, for an app that runs on AWS
   azure-containers-pipelines.yml     npm ci → nest build → unit tests (Dockerfile stage) → npm audit → docker build/push
 ```
 
