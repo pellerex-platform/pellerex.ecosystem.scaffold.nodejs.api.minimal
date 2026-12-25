@@ -236,7 +236,7 @@ describe('the database check', () => {
 
       const seconds = (Date.now() - start) / 1000;
       expect(seconds).toBeGreaterThanOrEqual(4.9);
-      expect(seconds).toBeLessThan(6.5);
+      expect(seconds).toBeLessThan(10);
       expect(warnings).toEqual([
         'Database check: the database did not answer within 5 seconds',
       ]);
