@@ -20,7 +20,8 @@ import { TelemetryShutdown } from './telemetry/telemetry-shutdown';
       validationOptions,
     }),
     // Structured logging (Serilog parity): pino fan-out to console + daily files;
-    // App Insights export rides the OTel pino bridge (telemetry/instrument.ts).
+    // the export to App Insights, or to the shard's node collector, rides the OTel
+    // pino bridge (telemetry/instrument.ts).
     LoggerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) =>
@@ -38,7 +39,7 @@ import { TelemetryShutdown } from './telemetry/telemetry-shutdown';
     HelloModule,
   ],
   controllers: [AppController],
-  // TelemetryShutdown sends the monitor library's last records as the app stops.
+  // TelemetryShutdown sends the last records still held as the app stops.
   providers: [AppService, TelemetryShutdown],
 })
 export class AppModule {}

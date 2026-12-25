@@ -16,6 +16,8 @@ import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-node';
+import diagnosticsChannel from 'diagnostics_channel';
+import { SendLogLinesToNodeCollectorProcessor } from './node-collector-log-lines';
 
 // The set-up runs as its file loads and would start sending, so the monitor
 // library, the exporter and the pino instrumentation are stand-ins, and the
@@ -37,7 +39,7 @@ jest.mock('@opentelemetry/instrumentation-pino', () => ({
 
 const CONNECTION_STRING =
   'InstrumentationKey=00000000-0000-0000-0000-000000000000';
-const NODE_COLLECTOR = 'http://otel-collector.monitoring:4317';
+const NODE_COLLECTOR = 'http://customer-apps-collector.monitoring:4317';
 
 /** An attribute set outside the app, as a chart or the machine could set one. */
 const ATTRIBUTE_SET_OUTSIDE_THE_APP = 'k8s.cluster.name=a-cluster';
@@ -58,7 +60,8 @@ function putBack(name: string, value: string | undefined): void {
  * off its address, as the platform services send to both. The spans name the
  * app's environment as well as its name, added to the monitor library's own
  * description of the app. The calls made with fetch and to the database are
- * recorded as well, and a database call's span holds no SQL text.
+ * recorded as well, and a database call's span holds no SQL text. Every log line
+ * goes to both as well, once each.
  */
 describe('an app with Application Insights on a shard that names its node collector', () => {
   const settingsOfTheMachine = Object.fromEntries(
@@ -78,8 +81,11 @@ describe('an app with Application Insights on a shard that names its node collec
     };
     tracesPerSecond?: number;
     spanProcessors: unknown[];
+    logRecordProcessors: unknown[];
   };
   let instrumentations: Instrumentation[];
+  /** What the set-up listens with for the app Fastify makes, to name its requests. */
+  let nameRequests: Parameters<typeof diagnosticsChannel.subscribe>;
 
   beforeAll(async () => {
     process.env.APPLICATIONINSIGHTS_CONNECTION_STRING = CONNECTION_STRING;
@@ -87,8 +93,13 @@ describe('an app with Application Insights on a shard that names its node collec
     process.env.APP_ENV = 'staging';
     process.env.OTEL_RESOURCE_ATTRIBUTES = ATTRIBUTE_SET_OUTSIDE_THE_APP;
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const subscribed = jest.spyOn(diagnosticsChannel, 'subscribe');
 
     await import('./instrument');
+
+    [nameRequests] = subscribed.mock.calls.filter(
+      ([channel]) => channel === 'fastify.initialization',
+    );
 
     options = (useAzureMonitor as jest.Mock).mock.calls[0][0];
     instrumentations = (registerInstrumentations as jest.Mock).mock.calls[0][0]
@@ -96,6 +107,8 @@ describe('an app with Application Insights on a shard that names its node collec
   });
 
   afterAll(() => {
+    // Jest runs other files' tests in this process, whose apps name no request.
+    diagnosticsChannel.unsubscribe(...nameRequests);
     // The collector's instrumentations switch themselves on as they are made;
     // the pino one is a stand-in with nothing to switch off.
     for (const instrumentation of instrumentations) {
@@ -120,6 +133,20 @@ describe('an app with Application Insights on a shard that names its node collec
       expect.any(BatchSpanProcessor),
     ]);
     expect(options.tracesPerSecond).toBe(0);
+  });
+
+  /**
+   * The monitor library hands every line to its own processor and to the ones it
+   * is given, so one given to it sends each line once, and the set-up starts no
+   * log pipeline of its own beside the library's: its one bridge from pino is the
+   * one the library's lines come through.
+   */
+  it('sends every log line to the collector as well as to Application Insights, once', () => {
+    expect(options.logRecordProcessors).toEqual([
+      expect.any(SendLogLinesToNodeCollectorProcessor),
+    ]);
+    expect(PinoInstrumentation).toHaveBeenCalledTimes(1);
+    expect(PinoInstrumentation).toHaveBeenCalledWith();
   });
 
   it('names the app and its environment on the spans, after any attribute set outside the app', () => {

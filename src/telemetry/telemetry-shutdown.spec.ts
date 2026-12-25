@@ -8,15 +8,19 @@ import { Test } from '@nestjs/testing';
 import { join } from 'path';
 import { shutdownAzureMonitor } from '@azure/monitor-opentelemetry';
 import { shutdownNodeCollectorTracing } from './node-collector';
+import { shutdownNodeCollectorLogLines } from './node-collector-log-lines';
 import { TelemetryShutdown } from './telemetry-shutdown';
 
 // The library's shutdown is a stand-in: the tests check that the app asks for
-// it as it stops, and nothing is sent. So is the node collector's.
+// it as it stops, and nothing is sent. So are the node collector's.
 jest.mock('@azure/monitor-opentelemetry', () => ({
   shutdownAzureMonitor: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('./node-collector', () => ({
   shutdownNodeCollectorTracing: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock('./node-collector-log-lines', () => ({
+  shutdownNodeCollectorLogLines: jest.fn().mockResolvedValue(undefined),
 }));
 
 /** An app that runs TelemetryShutdown, started and ready to close. */
@@ -105,5 +109,31 @@ describe('the app as it stops, when it sends its traces to the node collector', 
     await expect(app.close()).rejects.toThrow('4 DEADLINE_EXCEEDED');
 
     expect(shutdownAzureMonitor).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the log lines it still holds for the collector when the app closes', async () => {
+    const app = await startAnAppWithTelemetryShutdown();
+
+    await app.close();
+
+    expect(shutdownNodeCollectorLogLines).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the last log lines to go out before it says that the last spans did not', async () => {
+    (shutdownNodeCollectorTracing as jest.Mock).mockRejectedValueOnce(
+      new Error('4 DEADLINE_EXCEEDED: Deadline exceeded after 10.001s'),
+    );
+    let linesWentOut = false;
+    (shutdownNodeCollectorLogLines as jest.Mock).mockImplementationOnce(
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        linesWentOut = true;
+      },
+    );
+    const app = await startAnAppWithTelemetryShutdown();
+
+    await expect(app.close()).rejects.toThrow('4 DEADLINE_EXCEEDED');
+
+    expect(linesWentOut).toBe(true);
   });
 });

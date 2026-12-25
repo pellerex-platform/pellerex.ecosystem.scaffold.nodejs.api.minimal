@@ -52,6 +52,8 @@ export interface LoggerSettings {
  * 3. Azure Application Insights — every record is ALSO exported via the
  *    OpenTelemetry logs bridge (`@opentelemetry/instrumentation-pino`, wired in
  *    `telemetry/instrument.ts`), which hooks pino itself — no extra stream here.
+ *    On a shard that names its node collector, as on AWS, the same bridge sends
+ *    every record there (`telemetry/node-collector-log-lines.ts`).
  *
  * Every record carries the standing enrichers (`service.name`,
  * `service.version`, `deployment.environment`); every HTTP request has a
@@ -138,6 +140,7 @@ export function buildLoggerOptions(settings: LoggerSettings): Params {
         // exact name (they must be TOP-LEVEL, not nested under req/res, for
         // the OTel pino bridge to export them as individual dimensions).
         // Renaming any of them blanks the matching column in the portal.
+        // On AWS the Logs tab reads the same names from the app's own log store.
         customAttributeKeys: { responseTime: 'Elapsed' },
         customSuccessMessage: (
           req: IncomingMessage,

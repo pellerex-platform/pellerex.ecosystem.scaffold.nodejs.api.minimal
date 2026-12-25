@@ -1,21 +1,21 @@
 /**
  * Sends the app's traces to the OpenTelemetry collector of the shard it runs on,
  * when the shard names one. Each cloud keeps its telemetry in its own store
- * (decision MC-D4): on AWS a collector runs on every machine of the cluster and
- * sends the traces it takes on to X-Ray, and the platform's dependency map draws
- * an app's calls to other services and to its database from the spans of those
- * calls. The chart sets OTEL_EXPORTER_OTLP_ENDPOINT from its nodeCollectorEndpoint
- * value, which is empty unless a shard sets it (on AWS
- * http://otel-collector.monitoring:4317). With no address nothing here is made,
- * and the app sends no OTLP at all.
+ * (decision MC-D4): on AWS a collector for customer apps alone writes each app's
+ * traces and log lines to that app's own store, and the platform's dependency
+ * map draws an app's calls to other services and to its database from the spans
+ * of those calls. The chart sets OTEL_EXPORTER_OTLP_ENDPOINT from its
+ * nodeCollectorEndpoint value, which is empty unless a shard sets it (on AWS
+ * http://customer-apps-collector.monitoring:4317). With no address nothing here
+ * is made, and the app sends no OTLP at all.
  *
- * Traces only: the span of each request the app answers, and of each call it
- * makes over HTTP (the http module and fetch) and to its database. Never log
- * lines or figures: the collector refuses the log lines of an app without a log
- * group of its own, and takes no figures. The spans go over gRPC, the one way the
- * collector takes them, in batches and in the background, so a collector that
- * does not answer never holds up a request: a batch it does not take is dropped.
- * Every trace is kept.
+ * This file sends the traces: the span of each request the app answers, and of
+ * each call it makes over HTTP (the http module and fetch) and to its database.
+ * node-collector-log-lines.ts sends the log lines to the same address. Never
+ * figures: the collector takes none. Everything goes over gRPC, the one way the
+ * collector takes it, within the limits of one call (node-collector-exporter.ts),
+ * in batches and in the background, so a collector that does not answer never
+ * holds up a request: a batch it does not take is dropped. Every trace is kept.
  *
  * Counterparts: telemetry/instrument.ts, which sets this up as the app starts,
  * beside Application Insights when the app has that too, and
@@ -43,9 +43,20 @@ import {
   AlwaysOnSampler,
   BatchSpanProcessor,
   NodeTracerProvider,
+  type ReadableSpan,
+  type Span as StartedSpan,
   type SpanProcessor,
 } from '@opentelemetry/sdk-trace-node';
 import { resolveAppEnv } from '../config/config-file';
+import {
+  MOST_RECORDS_IN_ONE_CALL,
+  SendWithinLimitsExporter,
+  prepareSpan,
+} from './node-collector-exporter';
+import {
+  keepRequestOperation,
+  nameRequestAnsweredBeforeAnyHook,
+} from './request-operation';
 
 /** OpenTelemetry's own setting for the address of the collector an app sends to. */
 const NODE_COLLECTOR_ADDRESS_SETTING = 'OTEL_EXPORTER_OTLP_ENDPOINT';
@@ -113,6 +124,39 @@ class DatabaseCallInstrumentation extends TediousInstrumentation {
   }
 }
 
+/**
+ * Sends each span to the collector once it ends, in batches and in the
+ * background, naming the request it was made in (request-operation.ts).
+ */
+class SendSpansToNodeCollectorProcessor extends BatchSpanProcessor {
+  private readonly exporter: SendWithinLimitsExporter<ReadableSpan>;
+
+  constructor(endpoint: string) {
+    // An address that starts with http:// is sent to without TLS, as the
+    // collector's own Service in the cluster takes it.
+    const exporter = new SendWithinLimitsExporter<ReadableSpan>(
+      new OTLPTraceExporter({ url: endpoint }),
+      prepareSpan,
+    );
+    super(exporter, { maxExportBatchSize: MOST_RECORDS_IN_ONE_CALL });
+    this.exporter = exporter;
+  }
+
+  override onStart(span: StartedSpan, startedIn: Context): void {
+    keepRequestOperation(span, startedIn);
+  }
+
+  override onEnd(span: ReadableSpan): void {
+    nameRequestAnsweredBeforeAnyHook(span);
+    super.onEnd(span);
+  }
+
+  override shutdown(): Promise<void> {
+    this.exporter.startStopping();
+    return super.shutdown();
+  }
+}
+
 /** What sending to the shard's node collector adds to the app's tracing. */
 export interface NodeCollectorTracing {
   /** The collector's address. */
@@ -124,7 +168,8 @@ export interface NodeCollectorTracing {
   spanProcessor: SpanProcessor;
   /**
    * The app's own name and the environment it runs in (APP_ENV), which every
-   * span the collector gets carries as service.name and deployment.environment.
+   * span and log line the collector gets carries as service.name and
+   * deployment.environment.
    */
   resource: Resource;
   /** What the HTTP instrumentation does as well: a request's span leaves the query text off. */
@@ -147,11 +192,7 @@ export function nodeCollectorTracing(
   }
   return {
     endpoint,
-    // An address that starts with http:// is sent to without TLS, as the
-    // collector's own Service in the cluster takes it.
-    spanProcessor: new BatchSpanProcessor(
-      new OTLPTraceExporter({ url: endpoint }),
-    ),
+    spanProcessor: new SendSpansToNodeCollectorProcessor(endpoint),
     resource: resourceFromAttributes({
       'service.name': serviceName,
       'deployment.environment': resolveAppEnv(),

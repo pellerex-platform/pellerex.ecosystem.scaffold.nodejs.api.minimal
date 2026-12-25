@@ -8,8 +8,9 @@
  * (or the `APPLICATIONINSIGHTS_CONNECTION_STRING` env var for local runs).
  *
  * When the chart gives the app the address of its shard's node collector, the
- * app's traces go there too, or there alone when it has no connection string
- * (node-collector.ts). With no address, nothing changes here.
+ * app's traces and log lines go there too, or there alone when it has no
+ * connection string (node-collector.ts, node-collector-log-lines.ts). With no
+ * address, nothing changes here.
  */
 import type { IncomingMessage, RequestOptions } from 'http';
 import {
@@ -25,6 +26,11 @@ import {
   nodeCollectorTracing,
   startTracingToNodeCollector,
 } from './node-collector';
+import {
+  SendLogLinesToNodeCollectorProcessor,
+  startLogLinesToNodeCollector,
+} from './node-collector-log-lines';
+import { nameEachRequest } from './request-operation';
 
 /**
  * Where the Azure Monitor library asks for its own settings, 5 to 15 seconds
@@ -143,9 +149,11 @@ if (connectionString && !isUnsubstitutedToken(connectionString)) {
   // and needs a package of its own.
   process.env.OTEL_SERVICE_NAME = SERVICE_NAME;
   // With the node collector, every span names the app's environment as well as
-  // its name, as the spans the collector gets must.
+  // its name, as the spans the collector gets must. Each line and span it gets
+  // also names the request it was made in.
   if (nodeCollector) {
     addAppToResourceAttributesSetting(nodeCollector);
+    nameEachRequest();
   }
   useAzureMonitor({
     azureMonitorExporterOptions: { connectionString },
@@ -163,6 +171,12 @@ if (connectionString && !isUnsubstitutedToken(connectionString)) {
       queryTextRemovingSpanProcessor,
       ...(nodeCollector ? [nodeCollector.spanProcessor] : []),
     ],
+    // With the node collector, every log line goes there as well.
+    ...(nodeCollector && {
+      logRecordProcessors: [
+        new SendLogLinesToNodeCollectorProcessor(nodeCollector.endpoint),
+      ],
+    }),
   });
   // Bridge pino → OpenTelemetry logs: every pino record is ALSO emitted to the
   // logs pipeline useAzureMonitor registered, so application logs land in App
@@ -186,21 +200,23 @@ if (connectionString && !isUnsubstitutedToken(connectionString)) {
   if (nodeCollector) {
     // eslint-disable-next-line no-console
     console.log(
-      `[telemetry] traces also sent to the node collector at ${nodeCollector.endpoint}`,
+      `[telemetry] traces and log lines also sent to the node collector at ${nodeCollector.endpoint}`,
     );
   }
 } else if (nodeCollector) {
   // No Application Insights: the node collector is the one place the app's
-  // spans go. A call to a health address gets no span here either, and an
-  // outgoing call's span leaves the query text of its address off.
+  // spans and log lines go. A call to a health address gets no span here either,
+  // and an outgoing call's span leaves the query text of its address off.
+  nameEachRequest();
   startTracingToNodeCollector(
     nodeCollector,
     { ignoreIncomingRequestHook: isHealthCall },
     [queryTextRemovingSpanProcessor],
   );
+  startLogLinesToNodeCollector(nodeCollector);
   // eslint-disable-next-line no-console
   console.log(
-    `[telemetry] traces sent to the node collector at ${nodeCollector.endpoint}, with no App Insights connection string`,
+    `[telemetry] traces and log lines sent to the node collector at ${nodeCollector.endpoint}, with no App Insights connection string`,
   );
 } else {
   // eslint-disable-next-line no-console

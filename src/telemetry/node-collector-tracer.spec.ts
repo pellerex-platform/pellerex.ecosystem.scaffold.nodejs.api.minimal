@@ -39,7 +39,7 @@ describe('the tracer an app with no Application Insights sends to the node colle
   beforeAll(async () => {
     startTracingToNodeCollector(
       {
-        endpoint: 'http://otel-collector.monitoring:4317',
+        endpoint: 'http://customer-apps-collector.monitoring:4317',
         spanProcessor: new BatchSpanProcessor(collector, {
           scheduledDelayMillis: AN_HOUR_IN_MILLISECONDS,
         }),
