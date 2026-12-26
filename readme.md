@@ -92,6 +92,7 @@ src/
   common/                     no-store on every reply and the website list + global exception filter
   health/                     health test (once a minute) + controller for /health/{startup,live,ready} + the database check, /health/database
   hello/                      sample endpoint + class-validator DTO + /v1/secret-status
+acceptance-tests/             black-box tests of the running app, with packages and Jest settings of their own; no part of the app or its image
 docker/
   install-production-packages.sh      the Dockerfile's npm ci --omit=dev, with a time limit and up to three tries (the ARM half's emulator can hang it)
 infrastructure/
@@ -123,3 +124,21 @@ Both builds (`.github/workflows/ci.yaml` and the Azure DevOps pipeline) run `npm
 Dockerfile's `unit-tests` stage and keep the JUnit results and Cobertura coverage as the
 `test-coverage` artifact, which Pellerex reads after the build for the app's Test Coverage tab.
 A failing test stops the build before the image is built.
+
+## Acceptance Tests
+
+`acceptance-tests/` holds the app's acceptance tests: black-box tests that call the running app over HTTP, as any client does, and never load its code. They have packages, a lock file and Jest settings of their own, so nothing they use reaches the app or its image, and `npm test` at the root still runs the unit tests in `src/` alone.
+
+- **The machinery is one package.** `@pellerex/testing`, Pellerex's testing library for Node, holds in its acceptance part the client the tests call the app with, set-up and tear-down, the program that runs the tests, the checks every run makes, and the adapter that writes the result file. `acceptance-tests/package.json` pins its version, so moving to a new version changes that one number and, with `npm install` in `acceptance-tests/`, the lock file. A test file takes it with `import { makeClient } from '@pellerex/testing/acceptance';`. The package's code and its own tests live in the `pellerex.ecosystem.sdk.testing.nodejs` repository.
+- **Its `overrides`** take `glob` and `minimatch` to the fixed releases the app's own take them to (Package overrides, above). Take an entry out here when it goes there.
+- **Every test has a type**, and the folder its file is in is the type: `release/`, `acceptance/`, or `shared/` for a test of both. Release tests are the only ones that ever run against a deployed copy, so they must be safe on live: light, and touching only data they create. Acceptance tests run only against a local copy. A test file anywhere else in `acceptance-tests/`, or one whose name does not end in `.spec.ts`, makes the run an error.
+- **Every test has a name of its own.** The result file keeps a test by its name alone, so two tests with one name, even in different files, make the run an error.
+- **Run a set** against a running copy of the app, with Node 22 or later installed:
+  ```bash
+  acceptance-tests/run.sh --type Acceptance --target http://localhost:<port-number> --out result.json
+  ```
+  It ends with 0 when every test passed, 1 when a test failed, and 2 when the run itself broke. The result file holds every test with every request it sent and every response it got, with secrets taken out. It installs the tests' packages first, into a folder of the run's own that goes when it ends, since the adapter comes in the package; when they cannot be installed, the run ends with 2 and npm's errors, and no result file.
+- **Call the app** with `makeClient()`, using paths without a leading slash, such as `v1/hello`. When the run has a credential, a folder of files named in `ACCEPTANCE_TESTS_CREDENTIALS`, the client sends it.
+- **Set-up and tear-down.** Name each record a test creates with `nameRecord('kind')`, create it through the app's API, and register how to remove it with `removeAfterTest(name, (client) => client.delete(...))`. Tear-down removes it after the test, even when the test fails. A record it could not remove fails the test, and the run's result names it, so it can be found by the run's id and removed by hand.
+- **Examples:** one Release test (`release/correlation-id.spec.ts`), one Acceptance test (`acceptance/health-routes.spec.ts`), and one of both (`shared/sample-route.spec.ts`).
+- **`standup.yaml`** tells the stand-up tool how to start this app in a container for a local run.

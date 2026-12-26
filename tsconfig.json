@@ -23,5 +23,6 @@
     "noImplicitThis": true,
     "alwaysStrict": true,
     "strictPropertyInitialization": false
-  }
+  },
+  "exclude": ["node_modules", "dist", "acceptance-tests"]
 }
