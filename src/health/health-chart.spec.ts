@@ -124,6 +124,31 @@ describe('the chart', () => {
     },
   );
 
+  // Kubernetes allows 63 characters in the name of a volume and of a container.
+  // The vault's volume has a fixed name, as it only has to be unique in the
+  // app's own pod, and the container's name is cut.
+  it.each(['production', 'staging', 'qualityassurance'])(
+    'has names that fit in %s when the app and its app space have 40 characters each',
+    (environment) => {
+      const longAppName = `${'a'.repeat(40)}-${'b'.repeat(40)}`;
+      const start = '- name: ';
+      const names = readValuesFile(environment)
+        .map((line) =>
+          line.trim().replaceAll('RepoUniqueNormalisedIdentifier', longAppName),
+        )
+        .filter((line) => line.startsWith(start))
+        .map((line) => line.slice(start.length).replaceAll('"', ''));
+
+      expect(names.filter((name) => name === 'keyvault-volume')).toHaveLength(
+        2,
+      );
+      expect(names.filter((name) => name.length > 63)).toEqual([]);
+      expect(chart).toContain(
+        '        - name: {{ .Chart.Name | trunc 63 | trimSuffix "-" }}',
+      );
+    },
+  );
+
   it('gives the pod no key to the cluster, which the app never uses', () => {
     expect(linesSetting('automountServiceAccountToken')).toEqual([
       `${indentOfSetting('serviceAccountName')}automountServiceAccountToken: false`,

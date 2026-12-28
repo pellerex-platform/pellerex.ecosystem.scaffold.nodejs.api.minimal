@@ -57,7 +57,7 @@ spec:
       # every app made from a template (the owner's A of 19 Dec 2026).
       terminationGracePeriodSeconds: 120
       containers:
-        - name: {{ .Chart.Name }}
+        - name: {{ .Chart.Name | trunc 63 | trimSuffix "-" }}
           # NODE-D21 — container-level hardening (read-only root FS, drop ALL caps,
           # no privilege escalation).
           securityContext:
