@@ -219,3 +219,23 @@ describe('the chart', () => {
     }
   });
 });
+
+// The release file names what the cluster installs the app as, once for each
+// environment. The setup fills the mark in with the app's own name, hyphens
+// kept, so no two apps of an app space are installed under one name.
+describe('the release file', () => {
+  it('installs the app under a name of its own in every environment', () => {
+    const releaseFile = readFileSync(
+      join(__dirname, '../../.github/workflows/cd.yaml'),
+      'utf8',
+    );
+    const installedNames = releaseFile
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith('helm_release_name'));
+
+    expect(installedNames).toEqual(
+      Array(3).fill('helm_release_name: "<managed-service-name>-app"'),
+    );
+  });
+});
