@@ -94,7 +94,8 @@ src/
   hello/                      sample endpoint + class-validator DTO + /v1/secret-status
 acceptance-tests/             black-box tests of the running app, with packages and Jest settings of their own; no part of the app or its image
 docker/
-  install-production-packages.sh      the Dockerfile's npm ci --omit=dev, with a time limit and up to three tries (the ARM half's emulator can hang it)
+  install-on-the-build-machines-chip.js   the production packages of either half, installed on the build machine's own chip, so no Node.js runs under emulation
+  install-production-packages.sh          the same on the image's own chip, for an app with a package that must run a script there: a time limit and up to three tries (the ARM half's emulator can hang it)
 infrastructure/
   Dockerfile is at repo root
   Helm/                       Deployment + Service(ClusterIP 80→<port-number>) + serviceaccount, per-env values; no public address: the app is reached only through the Pellerex gateway, inside the cluster

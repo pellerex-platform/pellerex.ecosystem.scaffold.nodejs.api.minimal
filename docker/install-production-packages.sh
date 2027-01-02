@@ -1,6 +1,7 @@
 #!/bin/sh
 # Installs the production packages (npm ci --omit=dev), run by the Dockerfile's prod-deps stage on the
-# chip of the half being built. The ARM half runs under emulation on the build machine, where the
+# chip of the half being built, when a package must run a script on that chip
+# (install-on-the-build-machines-chip.js runs first). The ARM half runs under emulation, where the
 # emulator now and then crashes inside Node.js and leaves the install hanging until the build's own
 # time limit. So each try has a limit of its own: an install that hangs or crashes is killed and run
 # again. This limits what a crash costs, it does not cure it.
