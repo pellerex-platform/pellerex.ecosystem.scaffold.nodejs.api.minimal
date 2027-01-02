@@ -6,8 +6,8 @@ WORKDIR /app
 
 # --- The stages that only build run on the build machine's own chip ($BUILDPLATFORM), never under
 # emulation: the compiled JavaScript in dist is the same on either chip. The production packages are
-# installed from base, once on the chip of each half the image carries, so a package that brings
-# native code gets the build for that chip. ---
+# installed once for the chip of each half the image carries, so a package that brings native code
+# gets the build for that chip. ---
 FROM --platform=$BUILDPLATFORM node:22-alpine AS build-base
 WORKDIR /app
 
@@ -24,13 +24,22 @@ COPY . .
 RUN npm run build
 
 # --- Production dependencies only (NODE-D21: npm ci --omit=dev) ---
-FROM base AS prod-deps
-RUN apk add --no-cache libc6-compat
+# First on the build machine's own chip, for the chip of the half being built, so no Node.js runs
+# under emulation, which can crash it. With a package that must run a script on the image's own chip
+# nothing is installed here. The build's log says which of the two it was, and why.
+FROM build-base AS prod-packages
+ARG TARGETARCH
 COPY package.json package-lock.json ./
-# npm ci --omit=dev, tried up to three times, as the emulator can crash and hang it: each number is
-# one try's limit in seconds. Together they stay inside the GitHub build's 30 minutes.
-COPY docker/install-production-packages.sh ./docker/
-RUN sh docker/install-production-packages.sh 240 480 720
+COPY docker/ ./docker/
+RUN node docker/install-on-the-build-machines-chip.js "$TARGETARCH"
+
+# What the stage above installed, or else npm ci --omit=dev on the image's own chip, tried up to three
+# times, as the emulator can crash and hang it: each number is one try's limit in seconds. Together
+# they stay inside the GitHub build's 30 minutes.
+FROM base AS prod-deps
+COPY --from=prod-packages /app ./
+RUN [ -d node_modules ] \
+  || { apk add --no-cache libc6-compat && sh docker/install-production-packages.sh 240 480 720; }
 
 # --- Unit tests with coverage (built only for the unit-test-results target, never for the image) ---
 # Runs the template's own `npm test`, adding JUnit results (jest-junit) and Cobertura coverage
