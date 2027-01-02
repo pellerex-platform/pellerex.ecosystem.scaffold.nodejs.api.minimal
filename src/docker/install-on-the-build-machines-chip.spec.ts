@@ -116,6 +116,22 @@ describe("the install of the production packages on the build machine's own chip
       'made-for-arm',
     ],
     [
+      'a package made for any system with a script',
+      {
+        'node_modules/made-for-any': {
+          ...WITH_SCRIPT,
+          os: ['any'],
+          cpu: 'any',
+        },
+      },
+      'made-for-any',
+    ],
+    [
+      'a package that names this chip in one word, with a script',
+      { 'node_modules/arm-only': { ...WITH_SCRIPT, cpu: 'arm64' } },
+      'arm-only',
+    ],
+    [
       'a package bundled inside another one, with a script',
       {
         'node_modules/a/node_modules/b': {
@@ -156,6 +172,7 @@ describe("the install of the production packages on the build machine's own chip
   it.each([
     ['a development package', { dev: true }],
     ['a package for macOS', { os: ['darwin'] }],
+    ['a package that names macOS in one word', { os: 'darwin' }],
     ['a package for the other chip', { cpu: ['x64'] }],
     ['a package that leaves this chip out', { cpu: ['!arm64'] }],
     ['a package for another C library', { libc: ['glibc'] }],

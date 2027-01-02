@@ -34,12 +34,18 @@ const SCRIPTS_OF_AN_INSTALL = [
 // about the version an app asks for. Add a package only after reading its script.
 const PACKAGES_WHOSE_SCRIPT_IS_LEFT_OUT = ['protobufjs'];
 
-// Whether a list of a package (os, cpu or libc in the lock file) lets it in: no list lets in all, and
-// an entry that starts with ! keeps one out.
-const letsIn = (list, name) =>
-  !list ||
-  (!list.includes(`!${name}`) &&
-    (list.includes(name) || list.every((entry) => entry.startsWith('!'))));
+// Whether a package's list (os, cpu or libc in the lock file) lets a name in, read as npm reads it: no
+// list and the single word any let in all, an entry that starts with ! keeps one out, and a list of
+// one may stand there as a plain word.
+const letsIn = (listOrWord, name) => {
+  const list = [listOrWord || 'any'].flat();
+
+  return (
+    (list.length === 1 && list[0] === 'any') ||
+    (!list.includes(`!${name}`) &&
+      (list.includes(name) || list.every((entry) => entry.startsWith('!'))))
+  );
+};
 
 // What has to run, or be built, on the image's own chip: one line of words for each.
 const findWhatNeedsTheImagesChip = (app, lock, chip) => {
